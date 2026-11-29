@@ -285,4 +285,4 @@ Twelve end-to-end tests translate a program, compile the generated C++ with g++
 ## Course references
 
 Design decisions are tied to sections of Chapters 1–5 in [docs/DESIGN.md](docs/DESIGN.md).
-hi
+hello
