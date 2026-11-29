@@ -1,0 +1,7 @@
+# Valid MiniPy names that are C++ keywords are renamed safely
+class = 5
+int = class * 2
+new = class + int
+print(new)
+class = class - 1
+print(class)

@@ -1,0 +1,6 @@
+# 'bonus' is assigned only when the if-condition is true, so it may have no value
+# when it is printed. Python would fail at run time; MiniPy reports it before.
+sales = 120
+if sales > 100:
+    bonus = 15
+print(bonus)

@@ -1,0 +1,10 @@
+# Strings: # inside quotes is text, not a comment
+print("#")
+tag = "item #42"
+print(tag)
+quote = "she said \"hi\"\tthen left"
+print(quote)
+path = "C:\\temp"
+print(path)
+two = "line one\nline two"
+print(two)

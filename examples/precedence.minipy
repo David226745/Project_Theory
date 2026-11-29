@@ -1,0 +1,7 @@
+# Precedence and associativity
+print(10 - 3 - 2)      # left-associative: (10 - 3) - 2 = 5
+print((2 + 3) * 4)      # parentheses first: 20
+print(2 + 3 * 4)        # * before +: 14
+a = 100
+b = a - 10 - 20 * 2    # 100 - 10 - 40 = 50
+print(b)

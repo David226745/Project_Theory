@@ -1,0 +1,10 @@
+# double (3.5) and float (2.5f) literals; arithmetic widens int -> float -> double
+price = 7.5
+qty = 3
+total = price * qty + 2      # double: 24.5
+print(total)
+print(0.1 + 0.2)             # cout prints 0.3
+print(7.0 * 3)               # cout prints 21
+half = 2.5f * 2              # float: 5
+print(half)
+print(qty * 4)               # int: 12

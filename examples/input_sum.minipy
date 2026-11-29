@@ -1,0 +1,14 @@
+# Reads a name and a number, then adds 1 + 2 + ... + n.
+name = input("Your name: ")
+n = int(input("A whole number: "))
+total = 0
+i = 1
+while i <= n:
+    total += i
+    i += 1
+print("Hello", name + "!", "The sum 1..n is", total)
+if total % 2 == 0:
+    print("That sum is even.")
+else:
+    print("That sum is odd.")
+print("Average:", total / n)

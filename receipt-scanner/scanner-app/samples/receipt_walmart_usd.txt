@@ -1,0 +1,11 @@
+WALMART SUPERCENTER
+Store #1234  Austin, TX
+2025-02-11 14:05
+Bananas             3 x $0.25     $0.75
+Coca-Cola 2L        2 x $2.49     $4.98
+Notebook            1 x $3.50     $3.50
+Batteries AA        1 x $7.99     $7.99
+Garden Hose         1 x $14.99   $14.99
+SUBTOTAL                         $32.21
+TAX 8.25%                         $2.66
+TOTAL                            $34.87

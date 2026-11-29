@@ -1,0 +1,5 @@
+target/
+scanner-app/data/
+scanner-app/export/
+*.iml
+.idea/

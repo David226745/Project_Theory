@@ -1,0 +1,7 @@
+// Resource script: embeds the Common Controls v6 manifest under resource ID 2.
+// ID 1 is left to the toolchain's default manifest (MinGW and MSVC both add one);
+// main_gui.cpp activates this manifest at startup with CreateActCtx so the
+// window uses Windows visual styles.
+#include <winuser.h>
+
+2 RT_MANIFEST "minipy_gui.manifest"

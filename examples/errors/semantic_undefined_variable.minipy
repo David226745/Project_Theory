@@ -1,0 +1,7 @@
+# Error demo: "quantity" is misspelled on the calculation line.
+item = "notebooks"
+price = 7
+quantity = 3
+total = price * quanity + 2
+print(item)
+print(total)

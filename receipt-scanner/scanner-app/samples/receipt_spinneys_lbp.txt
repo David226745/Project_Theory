@@ -1,0 +1,11 @@
+Store: Spinneys Achrafieh
+Beirut, Lebanon
+Date: 05-09-2024
+QTY  ITEM                 PRICE       AMOUNT
+2    Arabic Bread         45,000      90,000
+1    Labneh 500g          310,000     310,000
+3    Tomatoes kg          89,000      267,000
+1    Dish Soap            220,000     220,000
+SUBTOTAL                             887,000
+TVA 11%                               97,570
+TOTAL L.L.                           984,570

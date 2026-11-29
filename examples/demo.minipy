@@ -1,0 +1,8 @@
+item = "notebooks"
+price = 7
+quantity = 3
+total = price * quantity + 2
+print(item)
+print(total)
+total = total - 5
+print(total)
