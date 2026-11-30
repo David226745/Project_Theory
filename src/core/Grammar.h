@@ -8,6 +8,7 @@
 
 namespace minipy {
 
+// the numbers p1–p76
 enum Prod : int {
     P_Program = 1,
     P_StmtList_More, P_StmtList_Eps,

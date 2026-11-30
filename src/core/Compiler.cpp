@@ -13,6 +13,7 @@ const char* demoProgram() {
            "print(total)\n";
 }
 
+// the 4 phases in order: lexer, parser, semantic analysis, code generation
 CompileResult compileMiniPy(const std::string& source, const Automaton* dfa,
                             const std::string& sourceName) {
     CompileResult r;

@@ -16,6 +16,7 @@ CharSet charRange(unsigned char lo, unsigned char hi) {
     return s;
 }
 
+// follows an arrow (one DFA step)
 int Automaton::next(int state, unsigned char c) const {
     for (const DfaTransition& t : transitions) {
         if (t.from == state && t.chars.test(c)) return t.to;
@@ -94,6 +95,7 @@ const char* templateName(AutomatonTemplate t) {
     return "?";
 }
 
+// 44 states, the states and arrows
 Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     const bool withComments = tmpl != AutomatonTemplate::MiniPyNoComments;
     const bool withStrings = tmpl != AutomatonTemplate::MiniPyNoStrings;
@@ -274,6 +276,7 @@ Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     return a;
 }
 
+// Insert
 AutomatonStore::Result AutomatonStore::insert(const Automaton& a, std::string* why) {
     if (a.id <= 0) {
         if (why) *why = "automaton IDs must be positive integers";
@@ -296,6 +299,7 @@ AutomatonStore::Result AutomatonStore::insert(const Automaton& a, std::string* w
     return Result::Ok;
 }
 
+// Delete
 AutomatonStore::Result AutomatonStore::remove(int id) {
     const int idx = indexOf(id);
     if (idx < 0) return Result::NotFound;
@@ -312,6 +316,7 @@ int AutomatonStore::indexOf(int id) const {
     return -1;
 }
 
+// Find
 const Automaton* AutomatonStore::find(int id) const {
     const int idx = indexOf(id);
     return idx < 0 ? nullptr : &items_[idx];

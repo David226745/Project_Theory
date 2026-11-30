@@ -324,6 +324,7 @@ private:
                 trace(id.line, "note: '" + id.lexeme + "' is now a variable, so " + id.lexeme +
                                    "(...) can no longer be called");
             }
+            // total goes into the symbol table as an int
             Symbol ns;
             ns.name = id.lexeme;
             ns.type = declaredType(id.lexeme, rhs);
@@ -622,6 +623,7 @@ private:
         return e;
     }
 
+    // SumTail receives the type of the left side (inherited)
     ExprPtr sum(const ParseNode& nd) {
         ExprPtr left = term(nd.child(0));
         const ParseNode* tail = &nd.child(1);
@@ -667,12 +669,14 @@ private:
             else
                 why = std::string(!isNumeric(lt) ? "the left operand is " + std::string(typeName(lt))
                                                  : "the right operand is " + std::string(typeName(rt)));
+            // can't subtract a number from a string
             error(at.line, at.column, "invalid arithmetic: operator '" + op + "' cannot be used "
                                       "with " + typeName(lt) + " and " + typeName(rt) + ": " + why);
         }
         return Type::Error;
     }
 
+    // p54 says int times int gives int (synthesized)
     ExprPtr binary(const Token& op, int production, ExprPtr l, ExprPtr r) {
         ExprPtr e = node(Expr::Kind::Binary, op);
         e->op = op.lexeme;
@@ -684,6 +688,7 @@ private:
             e->type = Type::Error;
         }
         if (e->type != Type::Error) {
+            // the log line in the attribute box
             trace(op.line, p(production) + ": left.type = " + typeName(l->type) +
                                ", right.type = " + typeName(r->type) + " => type of '" + op.lexeme +
                                "' node = " + typeName(e->type));
@@ -765,6 +770,7 @@ private:
 
     bool useVariable(const Token& id, Symbol* sym) {
         if (!sym) {
+            // used before it is assigned
             std::string msg = "variable '" + id.lexeme + "' is used before it is assigned";
             if (std::string s = suggestion(id.lexeme); !s.empty())
                 msg += " (did you mean '" + s + "'?)";
@@ -790,6 +796,7 @@ private:
         Symbol* sym = table().find(id.lexeme);
         if (useVariable(id, sym)) {
             e->type = sym->type;
+            // price is int from the table
             trace(id.line, p(P_Primary_Id) + " Primary -> id: Primary.type = type of '" +
                                id.lexeme + "' in the symbol table = " + typeName(sym->type));
         }
@@ -879,6 +886,7 @@ private:
 
 }
 
+// start of semantic analysis
 SemanticResult analyze(const ParseNode& root) {
     std::map<std::string, Type> forced;
     for (int pass = 0;; ++pass) {

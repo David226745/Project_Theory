@@ -78,7 +78,8 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
     int lineIndent = 0;
     int lineIndent1 = 0;
     int parenDepth = 0;
-
+    
+    // reads one character at a time … groups them into tokens
     while (pos < n) {
         int state = dfa.start;
         size_t i = pos;
@@ -95,7 +96,9 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
             }
         }
 
+        // longest match
         if (lastAccept < 0) {
+            // lexical error, e.g. $
             if (state == dfa.start) {
                 return fail(line, col, "invalid character " + describeChar(src, pos) +
                                            " (no transition from the start state of automaton #" +
@@ -117,6 +120,7 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
         tok.column = col;
 
         if (tok.kind == TokenKind::Identifier) {
+            // reserved-word table
             tok.kind = keywordKind(tok.lexeme);
         } else if (tok.kind == TokenKind::Integer) {
             if (tok.lexeme.size() > 1 && tok.lexeme[0] == '0') {
@@ -178,6 +182,7 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
                 };
                 const std::string tabError = "inconsistent use of tabs and spaces in indentation";
                 if (inconsistent()) return fail(line, col, tabError);
+                // stack that produces INDENT and DEDENT
                 if (lineIndent > indents.back()) {
                     indents.push_back(lineIndent);
                     indents1.push_back(lineIndent1);

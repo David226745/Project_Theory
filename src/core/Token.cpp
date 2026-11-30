@@ -81,6 +81,7 @@ bool isSkippedKind(TokenKind k) {
     return k == TokenKind::Whitespace || k == TokenKind::Comment;
 }
 
+// reserved-word table
 TokenKind keywordKind(const std::string& word) {
     static const std::map<std::string, TokenKind> words = {
         {"print", TokenKind::KwPrint}, {"if", TokenKind::KwIf},

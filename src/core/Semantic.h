@@ -54,6 +54,7 @@ struct Stmt {
     int line = 0, column = 0;
 };
 
+// the symbol table (one row)
 struct Symbol {
     std::string name;
     std::string cppName;
@@ -63,6 +64,7 @@ struct Symbol {
     int uses = 0;
 };
 
+// the symbol table
 struct SymbolTable {
     std::vector<Symbol> entries;
     Symbol* find(const std::string& name);

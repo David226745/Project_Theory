@@ -53,6 +53,7 @@ bool canFollowExpr(TokenKind k) {
     }
 }
 
+// one function per nonterminal
 class Parser {
 public:
     explicit Parser(const std::vector<Token>& toks) : toks_(toks) {}
@@ -102,6 +103,7 @@ private:
         return n;
     }
 
+    // ε rules
     static void epsilon(ParseNode& parent) {
         auto e = std::make_unique<ParseNode>();
         e->label = "ε";
@@ -109,6 +111,7 @@ private:
         parent.add(std::move(e));
     }
 
+    // a token becomes a leaf in the tree
     const Token& accept(ParseNode& parent, TokenKind k, const std::string& whatIsExpected) {
         const Token& t = peek();
         if (t.kind != k) error(t, "expected " + whatIsExpected + " but found " + describeToken(t));
@@ -202,6 +205,7 @@ private:
         accept(nd, TokenKind::Newline, "end of line after the statement");
     }
 
+    // rule p8: a name, an equals sign and an expression
     void simpleStmt(ParseNode& nd) {
         const Token& t = peek();
         switch (t.kind) {
@@ -285,6 +289,7 @@ private:
 
     void colon(ParseNode& nd, const std::string& after) {
         if (kind() == TokenKind::Assign) {
+            // syntax error hint "use =="
             error(peek(), "found '=' in a condition; use '==' to compare values");
         }
         accept(nd, TokenKind::Colon, "':' after " + after);
@@ -428,10 +433,12 @@ private:
         epsilon(*tail);
     }
 
+    // Sum → Term SumTail, plus is handled here
     void sum(ParseNode& nd) {
         nd.production = P_Sum;
         term(*nd.add(nt("Term")));
         ParseNode* tail = nd.add(nt("SumTail"));
+        // looks only at the next token (LL(1))
         while (kind() == TokenKind::Plus || kind() == TokenKind::Minus) {
             const TokenKind k = kind();
             tail->production = k == TokenKind::Plus ? P_SumTail_Plus : P_SumTail_Minus;
@@ -443,6 +450,7 @@ private:
         epsilon(*tail);
     }
 
+    // Term for times
     void term(ParseNode& nd) {
         nd.production = P_Term;
         unary(*nd.add(nt("Unary")));
@@ -462,6 +470,7 @@ private:
         }
         if (!canFollowExpr(kind())) {
             std::string hint;
+            // syntax error hint "use =="
             if (kind() == TokenKind::Assign) hint = " (use '==' to compare values)";
             if (kind() == TokenKind::Star) hint = " ('**' powers are not supported)";
             error(peek(), "expected an operator, ')', ':', ',' or end of line after the "

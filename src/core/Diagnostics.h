@@ -13,6 +13,7 @@ enum class Phase {
 
 const char* phaseName(Phase p);
 
+// phase, line, column and reason
 struct Diagnostic {
     Phase phase = Phase::Setup;
     int line = 0;

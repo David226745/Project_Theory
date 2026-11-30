@@ -194,6 +194,7 @@ bool readId(int* id) {
     return true;
 }
 
+// Insert button
 void onInsert() {
     int id;
     if (!readId(&id)) { autStatus(L"Enter a positive integer ID first."); return; }
@@ -211,6 +212,7 @@ void onInsert() {
     }
 }
 
+// Find button
 void onFind() {
     int id;
     if (!readId(&id)) { autStatus(L"Enter a positive integer ID first."); return; }
@@ -224,6 +226,7 @@ void onFind() {
     }
 }
 
+// Delete button
 void onDelete() {
     int id;
     if (!readId(&id)) { autStatus(L"Enter a positive integer ID first."); return; }
@@ -259,6 +262,7 @@ std::wstring shorten(const std::wstring& s, size_t n) {
     return s.size() <= n ? s : s.substr(0, n - 1) + L"…";
 }
 
+// the tree drawing
 int buildDraw(const ParseNode& n, bool compact, bool isRoot = false) {
     if (n.epsilon) {
         if (compact) return -1;
@@ -497,6 +501,7 @@ void clearResults() {
 
 void showPage(int page);
 
+// press F5 … the C++ our translator produced
 void translate() {
     clearResults();
     const Automaton* dfa = g_store.find(g_selectedId);
@@ -542,6 +547,7 @@ void translate() {
                   std::to_wstring(g_selectedId) + L".");
         showPage(PAGE_CPP);
     } else {
+        // the C++ output is cleared
         lvAddRow(g_diags, {L"", L"", L"", L"No C++ was generated (previous output cleared)."});
         const Diagnostic& d = r.diagnostics.front();
         std::wstring more = r.diagnostics.size() > 1
@@ -622,6 +628,7 @@ std::wstring seconds(DWORD ms) {
     return buf;
 }
 
+// Run compiles our C++ with g++ and runs it
 void runProgram() {
     translate();
     if (!g_last.ok) {
@@ -810,6 +817,7 @@ void updateAutScrollbars() {
     SetScrollInfo(g_autView, SB_VERT, &si, TRUE);
 }
 
+// the diagram in the Automaton tab (layout)
 void layoutAutomaton() {
     g_aut = AutLayout{};
     g_autScrollX = g_autScrollY = 0;
@@ -1014,6 +1022,7 @@ void layoutAutomaton() {
     updateAutScrollbars();
 }
 
+// the diagram in the Automaton tab (drawing)
 void paintAutomaton(HDC dc, RECT rc) {
     FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
     SetBkMode(dc, TRANSPARENT);
@@ -1510,6 +1519,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     SetWindowTextW(g_btnTreeMode, g_treeDrawing ? L"Show as list" : L"Show as drawing");
                     showPage(PAGE_TREE);
                     break;
+                // Compact checkbox
                 case IDC_TREE_COMPACT:
                     g_treeCompact = SendMessageW(g_chkCompact, BM_GETCHECK, 0, 0) == BST_CHECKED;
                     rebuildTreeDrawing();

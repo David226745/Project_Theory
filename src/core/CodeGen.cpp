@@ -240,6 +240,7 @@ private:
     void assign(const Stmt& s, const std::string& in, std::ostringstream& o) {
         const Symbol* sym = prog_.symbols.find(s.name);
         const std::string target = sym->cppName;
+        // int total = … a declaration vs. a plain assignment
         const bool declare = s.op == "=" && s.declares && !hoisted_.count(s.name);
         if (const Expr* input = inputCall(*s.value)) {
             if (declare) o << in << cppType(sym->type) << " " << target << ";\n";
@@ -281,6 +282,7 @@ private:
         return false;
     }
 
+    // print becomes cout
     std::string print(const Stmt& s) {
         std::vector<std::string> items;
         std::string text;
@@ -419,6 +421,7 @@ private:
         const bool ints = (leftType == Type::Int || leftType == Type::Bool) &&
                           (r.type == Type::Int || r.type == Type::Bool);
         const Code left{leftText, leftPrec};
+        // a / b → double(a) / b
         if (op == "/" && ints) return {"double(" + leftText + ") / " + wrap(value(r), kMul + 1), kMul};
         if (op == "//" && !ints) {
             need("cmath");
@@ -476,6 +479,7 @@ private:
 
 }
 
+// start of code generation
 std::string generateCpp(const CheckedProgram& prog, const std::string& sourceName) {
     Generator g(prog);
     return g.run(sourceName);

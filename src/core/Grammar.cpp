@@ -5,6 +5,7 @@
 namespace minipy {
 
 const std::vector<Production>& grammarProductions() {
+    // 76 numbered rules
     static const std::vector<Production> P = {
         {P_Program, "Program", {"StmtList"}},
         {P_StmtList_More, "StmtList", {"Stmt", "StmtList"}},

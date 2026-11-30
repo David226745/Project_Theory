@@ -70,6 +70,7 @@ public:
     const Automaton& at(int index) const { return items_[index]; }
 
 private:
+    // array of structures, each with a unique ID
     Automaton items_[kCapacity];
     int count_ = 0;
 };
