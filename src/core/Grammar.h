@@ -93,7 +93,7 @@ struct ParseNode {
 // "id 'price'  (line 3, col 9)" or "ε".
 std::string describeNode(const ParseNode& n);
 
-// Indented multi-line rendering of the whole tree (CLI --tree).
+// Indented multi-line rendering of the whole tree.
 std::string treeToText(const ParseNode& root);
 
 }  // namespace minipy

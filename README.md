@@ -12,7 +12,6 @@ Project_Theory/
   src/core/      compiler core (no GUI code): Automaton, Lexer, Grammar, Parser,
                  Semantic, CodeGen, Compiler (pipeline facade)
   src/gui/       Win32 desktop window (main_gui.cpp) + manifest/resource
-  src/cli/       minipyc command-line translator
   tests/         automated tests (test_main.cpp)
   examples/      demo and example programs; examples/errors/ has one per error kind
   docs/          DESIGN.md (grammar, automaton, attributes, chapter links)
@@ -37,9 +36,8 @@ Build. Open **Command Prompt** in the `Project_Theory` folder and run:
 build.bat
 ```
 
-This produces `build\minipy_gui.exe` (GUI), `build\minipyc.exe` (command line) and
-`build\minipy_tests.exe`. The GUI and CLI are linked statically, so they also run
-when double-clicked from Explorer.
+This produces `build\minipy_gui.exe` (the program) and `build\minipy_tests.exe` (the tests).
+The GUI is linked statically, so it also runs when double-clicked from Explorer.
 
 Launch the GUI:
 
@@ -65,26 +63,6 @@ cmake --build build-cmake
 
 ```bash
 ctest --test-dir build-cmake --output-on-failure
-```
-
-Command-line translator examples:
-
-```bash
-build\minipyc.exe examples\demo.minipy -o demo.cpp
-```
-
-```bash
-build\minipyc.exe examples\demo.minipy --tokens --tree --symbols
-```
-
-```bash
-build\minipyc.exe --grammar --automaton
-```
-
-Then compile and run the generated program:
-
-```bash
-g++ -std=c++17 demo.cpp -o demo.exe && demo.exe
 ```
 
 ## The GUI

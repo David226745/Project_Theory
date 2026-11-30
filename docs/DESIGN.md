@@ -176,7 +176,7 @@ P:
   p75: SemiRest   -> SimpleStmt SimpleTail        p76: SemiRest -> ε
 ```
 
-(`build\minipyc.exe --grammar` prints the same list, one production per line.)
+(`grammarText()` in `src/core/Grammar.cpp` produces the same list, one production per line.)
 
 * **Precedence** (lowest to highest): `or`, `and`, `not`, comparisons, `+ -`, `* / // %`,
   unary `- +`, primary. Each level is one nonterminal, as in Ch.4 p.19, so a higher level is

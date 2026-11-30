@@ -3,7 +3,7 @@
 // Course link: Chapter 1, p.14-15 "Structure of a Compiler" - a sequence of
 // phases, each transforming one representation into the next, with the symbol
 // table shared between phases. This facade is GUI-independent so it can be
-// tested directly (tests/ and the minipyc command-line tool use it).
+// tested directly (the GUI and tests/ use it).
 #pragma once
 
 #include <memory>

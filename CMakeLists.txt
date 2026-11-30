@@ -37,10 +37,6 @@ if(MINGW)
   set(MINIPY_STATIC_LINK -static)
 endif()
 
-add_executable(minipyc src/cli/minipyc.cpp)
-target_link_libraries(minipyc PRIVATE minipy_core)
-target_link_options(minipyc PRIVATE ${MINIPY_STATIC_LINK})
-
 if(WIN32)
   enable_language(RC)
   add_executable(minipy_gui WIN32 src/gui/main_gui.cpp src/gui/minipy_gui.rc)

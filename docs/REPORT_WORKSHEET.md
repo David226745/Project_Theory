@@ -50,7 +50,7 @@ Material: `docs/DESIGN.md` sections 2–6.
 8. Indentation: why can't the DFA produce INDENT/DEDENT by itself (Ch.2 p.77)? Describe the stack of indentation widths and the error "unindent does not match any outer indentation level".
 
 ### 2.2 Grammar and parser
-1. Give G = (VT, VN, P, S) with the 76 numbered productions (DESIGN.md §3, or `minipyc --grammar`). You may group them by part: statements and blocks, expressions.
+1. Give G = (VT, VN, P, S) with the 76 numbered productions (DESIGN.md §3). You may group them by part: statements and blocks, expressions.
 2. Show the step from the ambiguous `E → E + E | E * E | …` (Ch.4 p.18) to precedence levels (Ch.4 p.19) and then to the left-recursion-free form (Ch.4 p.29). MiniPy has eight levels: `or`, `and`, `not`, comparisons, `+ -`, `* / // %`, unary, primary.
 2b. How does `ElsePart → elif … | else … | ε` relate to left factoring of if/then/else (Ch.4 p.32–33)?
 3. Fill in the look-ahead table: for each nonterminal, which token selects which production? Why does this make the parser predictive (no backtracking, Ch.4 p.9–11)?
@@ -141,7 +141,7 @@ C++ compiler for end-to-end tests: <WinLibs>/mingw64/bin/g++.exe
 Re-run `run_tests.bat` on your own machine before submitting, and paste your own
 `build\test_results.txt` if anything differs.
 
-### 3.3 Test-case table (actual outputs, copied from the CLI and the tests)
+### 3.3 Test-case table (actual outputs, copied from the GUI and the tests)
 
 | # | Input | Expected | Actual result |
 |---|---|---|---|
