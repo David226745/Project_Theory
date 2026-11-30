@@ -1,19 +1,3 @@
-// Parser.cpp - one procedure per nonterminal; the lookahead token selects the
-// production (LL(1)), and every procedure builds its derivation-tree node.
-//
-// Production choice by lookahead (see docs/DESIGN.md for the full table):
-//   StmtList  : $ or DEDENT -> eps       otherwise -> Stmt StmtList
-//   Stmt      : if / while / for -> compound statement, otherwise SimpleStmt NEWLINE
-//   SimpleStmt: id -> assignment, print -> print(...), pass / break / continue
-//   Block     : NEWLINE -> indented block, otherwise a simple statement on the same line
-//   ElsePart  : elif / else / anything else -> eps
-//   *Tail     : the tail's operator -> repeat, otherwise eps
-//   Unary     : - / + / Primary
-//   Primary   : ( id int double float string True False
-//   CallOpt   : ( -> call, otherwise eps
-// The right-recursive lists (StmtList, ElsePart, the operator tails) are written
-// as loops that build exactly the same nested nodes, so long inputs do not need
-// deep C++ recursion.
 #include "Parser.h"
 
 #include <stdexcept>
@@ -22,8 +6,6 @@ namespace minipy {
 
 namespace {
 
-// Thrown at the first syntax error; the parser stops there (Chapter 4, p.48:
-// accept() prints "erreur" and exits when the expected symbol is not found).
 struct SyntaxError : std::runtime_error {
     Diagnostic diag;
     explicit SyntaxError(Diagnostic d) : std::runtime_error(d.message), diag(std::move(d)) {}
@@ -60,7 +42,6 @@ bool startsSimpleStmt(TokenKind k) {
            k == TokenKind::KwBreak || k == TokenKind::KwContinue;
 }
 
-// Tokens that may follow a complete expression (FOLLOW set of the tails).
 bool canFollowExpr(TokenKind k) {
     switch (k) {
         case TokenKind::Plus: case TokenKind::Minus: case TokenKind::KwAnd: case TokenKind::KwOr:
@@ -90,14 +71,12 @@ private:
     const std::vector<Token>& toks_;
     size_t pos_ = 0;
     int depth_ = 0;
-    std::vector<Token> openParens_;  // '(' tokens not yet closed
+    std::vector<Token> openParens_;
 
     const Token& peek() const { return toks_[pos_]; }
     TokenKind kind() const { return toks_[pos_].kind; }
 
     [[noreturn]] void error(const Token& at, const std::string& msg) const {
-        // An error on a later line than an unclosed '(' is almost always caused by
-        // the missing ')' (newlines inside parentheses are joined), so report that.
         if (!openParens_.empty() && at.line > openParens_.back().line) {
             const Token& open = openParens_.back();
             throw SyntaxError(Diagnostic{Phase::Syntax, open.line, open.column,
@@ -130,7 +109,6 @@ private:
         parent.add(std::move(e));
     }
 
-    // accept(): the current token must be `k`; it becomes a leaf of `parent`.
     const Token& accept(ParseNode& parent, TokenKind k, const std::string& whatIsExpected) {
         const Token& t = peek();
         if (t.kind != k) error(t, "expected " + whatIsExpected + " but found " + describeToken(t));
@@ -156,9 +134,6 @@ private:
         accept(nd, TokenKind::RParen, "')'");
     }
 
-    // ---------------------------------------------------------- statements
-
-    // p2: StmtList -> Stmt StmtList | p3: StmtList -> eps
     void stmtList(ParseNode& first, bool inBlock) {
         ParseNode* nd = &first;
         while (true) {
@@ -174,7 +149,6 @@ private:
         }
     }
 
-    // p4-p7
     void stmt(ParseNode& nd) {
         switch (kind()) {
             case TokenKind::KwIf:
@@ -204,8 +178,6 @@ private:
         }
     }
 
-    // p73: SimpleTail -> ; SemiRest | p74: eps ;  p75: SemiRest -> SimpleStmt SimpleTail | p76: eps
-    // Lets several simple statements share a line: x = 1; y = 2  (a trailing ';' is allowed).
     void simpleTail(ParseNode& first) {
         ParseNode* nd = &first;
         while (kind() == TokenKind::Semicolon) {
@@ -230,7 +202,6 @@ private:
         accept(nd, TokenKind::Newline, "end of line after the statement");
     }
 
-    // p8-p12
     void simpleStmt(ParseNode& nd) {
         const Token& t = peek();
         switch (t.kind) {
@@ -275,7 +246,6 @@ private:
         }
     }
 
-    // p13-p19
     void assignOp(ParseNode& nd) {
         const TokenKind k = kind();
         switch (k) {
@@ -290,7 +260,6 @@ private:
         accept(nd, k, "an assignment operator");
     }
 
-    // p20: Block -> NEWLINE INDENT Stmt StmtList DEDENT | p21: Block -> SimpleStmt NEWLINE
     void block(ParseNode& nd, const Token& header) {
         const std::string where = "'" + header.lexeme + "' on line " + std::to_string(header.line);
         if (kind() == TokenKind::Newline) {
@@ -321,7 +290,6 @@ private:
         accept(nd, TokenKind::Colon, "':' after " + after);
     }
 
-    // p22: IfStmt -> if Expr : Block ElsePart
     void ifStmt(ParseNode& nd) {
         nd.production = P_If;
         const Token& kw = accept(nd, TokenKind::KwIf, "'if'");
@@ -331,7 +299,6 @@ private:
         elsePart(*nd.add(nt("ElsePart")));
     }
 
-    // p23: ElsePart -> elif Expr : Block ElsePart | p24: else : Block | p25: eps
     void elsePart(ParseNode& first) {
         ParseNode* nd = &first;
         while (true) {
@@ -356,7 +323,6 @@ private:
         }
     }
 
-    // p26: WhileStmt -> while Expr : Block
     void whileStmt(ParseNode& nd) {
         nd.production = P_While;
         const Token& kw = accept(nd, TokenKind::KwWhile, "'while'");
@@ -365,7 +331,6 @@ private:
         block(*nd.add(nt("Block")), kw);
     }
 
-    // p27: ForStmt -> for id in id ( ArgList ) : Block
     void forStmt(ParseNode& nd) {
         nd.production = P_For;
         const Token& kw = accept(nd, TokenKind::KwFor, "'for'");
@@ -380,7 +345,6 @@ private:
         block(*nd.add(nt("Block")), kw);
     }
 
-    // p28: ArgList -> Expr ArgTail | p29: eps ;  p30: ArgTail -> , Expr ArgTail | p31: eps
     void argList(ParseNode& nd) {
         if (kind() == TokenKind::RParen) {
             nd.production = P_ArgList_Eps;
@@ -400,9 +364,6 @@ private:
         epsilon(*tail);
     }
 
-    // ---------------------------------------------------------- expressions
-
-    // p32: Expr -> AndExpr OrTail ; p33/p34: OrTail -> or AndExpr OrTail | eps
     void expr(ParseNode& nd) {
         DepthGuard guard(*this);
         nd.production = P_Expr;
@@ -418,7 +379,6 @@ private:
         epsilon(*tail);
     }
 
-    // p35: AndExpr -> NotExpr AndTail ; p36/p37
     void andExpr(ParseNode& nd) {
         nd.production = P_AndExpr;
         notExpr(*nd.add(nt("NotExpr")));
@@ -433,7 +393,6 @@ private:
         epsilon(*tail);
     }
 
-    // p38: NotExpr -> not NotExpr | p39: NotExpr -> Comparison
     void notExpr(ParseNode& nd) {
         if (kind() == TokenKind::KwNot) {
             DepthGuard guard(*this);
@@ -446,7 +405,6 @@ private:
         comparison(*nd.add(nt("Comparison")));
     }
 
-    // p40: Comparison -> Sum CompTail ; p41/p42 ; p43-p48 CompOp
     void comparison(ParseNode& nd) {
         nd.production = P_Comparison;
         sum(*nd.add(nt("Sum")));
@@ -470,7 +428,6 @@ private:
         epsilon(*tail);
     }
 
-    // p49: Sum -> Term SumTail ; p50/p51/p52
     void sum(ParseNode& nd) {
         nd.production = P_Sum;
         term(*nd.add(nt("Term")));
@@ -486,7 +443,6 @@ private:
         epsilon(*tail);
     }
 
-    // p53: Term -> Unary TermTail ; p54/p55 ; p56-p59 MulOp
     void term(ParseNode& nd) {
         nd.production = P_Term;
         unary(*nd.add(nt("Unary")));
@@ -504,7 +460,6 @@ private:
             unary(*tail->add(nt("Unary")));
             tail = tail->add(nt("TermTail"));
         }
-        // The innermost tail checks that what follows can follow an expression.
         if (!canFollowExpr(kind())) {
             std::string hint;
             if (kind() == TokenKind::Assign) hint = " (use '==' to compare values)";
@@ -516,7 +471,6 @@ private:
         epsilon(*tail);
     }
 
-    // p60: Unary -> - Unary | p61: + Unary | p62: Primary
     void unary(ParseNode& nd) {
         if (kind() == TokenKind::Minus || kind() == TokenKind::Plus) {
             DepthGuard guard(*this);
@@ -530,7 +484,6 @@ private:
         primary(*nd.add(nt("Primary")));
     }
 
-    // p63-p70
     void primary(ParseNode& nd) {
         switch (kind()) {
             case TokenKind::LParen: {
@@ -544,12 +497,12 @@ private:
                 nd.production = P_Primary_Id;
                 accept(nd, TokenKind::Identifier, "an identifier");
                 ParseNode& call = *nd.add(nt("CallOpt"));
-                if (kind() == TokenKind::LParen) {  // p71: CallOpt -> ( ArgList )
+                if (kind() == TokenKind::LParen) {
                     call.production = P_CallOpt_Call;
                     const Token& open = accept(call, TokenKind::LParen, "'('");
                     argList(*call.add(nt("ArgList")));
                     acceptClose(call, open);
-                } else {  // p72: CallOpt -> eps
+                } else {
                     call.production = P_CallOpt_Eps;
                     epsilon(call);
                 }
@@ -590,7 +543,7 @@ private:
     }
 };
 
-}  // namespace
+}
 
 ParseResult parseProgram(const std::vector<Token>& tokens) {
     ParseResult r;
@@ -609,4 +562,4 @@ ParseResult parseProgram(const std::vector<Token>& tokens) {
     return r;
 }
 
-}  // namespace minipy
+}

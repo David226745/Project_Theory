@@ -1,14 +1,3 @@
-// main_gui.cpp - native Win32 desktop interface for the MiniPy to C++ translator.
-//
-// Project brief 4.5: display the automaton, tokens, derivation tree and the
-// translation; implement a GUI in C++; draw automata and their transitions.
-//
-// The window has a source editor on the left and six tabs on the right:
-//   Generated C++ | Run output | Tokens | Derivation tree | Symbol table | Diagnostics | Automaton
-// All compiler work is done by the GUI-independent core (src/core); this file
-// only collects input, calls compileMiniPy() and shows the results.
-//
-// Keyboard: F5 = Translate, F6 = Run (compile the C++ with g++ and run it), Ctrl+S = Save C++, Ctrl+O = Open source.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -39,7 +28,6 @@ using namespace minipy;
 
 namespace {
 
-// ------------------------------------------------------------------ ids
 enum : int {
     IDC_OPEN = 100, IDC_TRANSLATE, IDC_SAVE, IDC_DEMO, IDC_STATUS,
     IDC_SRC_LABEL, IDC_SOURCE, IDC_CARET,
@@ -55,15 +43,14 @@ enum : int {
 
 enum Page { PAGE_CPP, PAGE_RUN, PAGE_TOKENS, PAGE_TREE, PAGE_SYMBOLS, PAGE_DIAGS, PAGE_AUTOMATON, PAGE_COUNT };
 
-// ------------------------------------------------------------------ state
 HINSTANCE g_inst;
 HWND g_main, g_btnOpen, g_btnTranslate, g_btnSave, g_btnDemo, g_btnRun, g_status;
-HWND g_runInLabel, g_runIn, g_runOut;  // Run output tab: program input and output
+HWND g_runInLabel, g_runIn, g_runOut;
 HWND g_srcLabel, g_source, g_caret, g_tabs;
 HWND g_cpp, g_tokens, g_tree, g_btnExpand, g_btnCollapse, g_symbols, g_traceLabel, g_trace, g_diags;
 HWND g_treeDraw, g_btnTreeMode, g_chkCompact;
-bool g_treeDrawing = true;  // Derivation tree tab: drawing (true) or expandable list
-bool g_treeCompact = true;  // drawing hides epsilon leaves and one-child chains
+bool g_treeDrawing = true;
+bool g_treeCompact = true;
 HWND g_autList, g_autIdLabel, g_autId, g_autTemplate, g_autInsert, g_autFind, g_autDelete,
     g_autStatus, g_autDef, g_autView;
 HFONT g_uiFont, g_monoFont, g_smallFont, g_boldFont;
@@ -71,13 +58,12 @@ double g_scale = 1.0;
 int g_page = PAGE_CPP;
 
 AutomatonStore g_store;
-int g_selectedId = 0;  // automaton used by the lexer (0 = none)
-std::string g_lastCpp; // empty when the last translation failed
-CompileResult g_last;  // results of the last translation (for go-to-error)
+int g_selectedId = 0;
+std::string g_lastCpp;
+CompileResult g_last;
 
 int S(int v) { return static_cast<int>(std::lround(v * g_scale)); }
 
-// ------------------------------------------------------------------ text helpers
 std::wstring widen(const std::string& s) {
     if (s.empty()) return L"";
     int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
@@ -96,7 +82,6 @@ std::string narrow(const std::wstring& w) {
     return s;
 }
 
-// "\n" -> "\r\n" for EDIT controls.
 std::wstring toEditText(const std::string& s) {
     std::string out;
     for (char c : s) {
@@ -114,7 +99,6 @@ std::wstring getText(HWND h) {
     return w;
 }
 
-// Editor contents as UTF-8 with "\n" line endings (the compiler's input).
 std::string sourceText() {
     std::string s = narrow(getText(g_source)), out;
     for (char c : s)
@@ -132,7 +116,6 @@ std::string escapeLexeme(const Token& t) {
     return out;
 }
 
-// ------------------------------------------------------------------ list views
 void lvColumns(HWND lv, const std::vector<std::pair<const wchar_t*, int>>& cols) {
     LVCOLUMNW c{};
     c.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
@@ -154,7 +137,6 @@ void lvAddRow(HWND lv, const std::vector<std::wstring>& cells) {
         ListView_SetItemText(lv, row, static_cast<int>(i), const_cast<wchar_t*>(cells[i].c_str()));
 }
 
-// ------------------------------------------------------------------ derivation tree view
 void addTreeNode(HWND tv, HTREEITEM parent, const ParseNode& n) {
     std::wstring text = widen(describeNode(n));
     TVINSERTSTRUCTW ins{};
@@ -175,7 +157,6 @@ void expandAll(HWND tv, HTREEITEM item, UINT code) {
     }
 }
 
-// ------------------------------------------------------------------ automaton list
 void refreshAutomatonList() {
     SendMessageW(g_autList, LB_RESETCONTENT, 0, 0);
     int selIndex = -1;
@@ -190,7 +171,7 @@ void refreshAutomatonList() {
     SendMessageW(g_autList, LB_SETCURSEL, selIndex, 0);
 }
 
-void layoutAutomaton();  // automaton diagram section below
+void layoutAutomaton();
 
 void selectAutomaton(int id) {
     g_selectedId = g_store.find(id) ? id : 0;
@@ -262,18 +243,11 @@ void onDelete() {
     autStatus(msg);
 }
 
-// ------------------------------------------------------------------ derivation tree drawing
-// Draws the derivation tree top-down (root at the top, a line to each child), from
-// the same ParseNode tree the parser built. Leaves are placed left to right in the
-// order of the program text; each parent is centred above its children.
-// "Compact" hides epsilon leaves and NEWLINE/INDENT/DEDENT, and folds a nonterminal
-// that has a single nonterminal child into that child (Expr -> AndExpr -> ... -> Sum
-// is drawn as Sum), so that long programs stay readable.
 struct DrawNode {
-    std::wstring top, bottom;  // two text lines in the box
-    int kind = 0;              // 0 nonterminal, 1 terminal (token), 2 epsilon
+    std::wstring top, bottom;
+    int kind = 0;
     std::vector<int> kids;
-    double slot = 0;           // horizontal position, in leaf slots
+    double slot = 0;
     int depth = 0;
 };
 std::vector<DrawNode> g_draw;
@@ -361,12 +335,11 @@ void rebuildTreeDrawing() {
     g_drawRoot = -1;
     g_drawW = g_drawH = g_scrollX = g_scrollY = 0;
     if (g_last.parseOk && g_last.tree) {
-        g_drawRoot = buildDraw(*g_last.tree, g_treeCompact, /*isRoot=*/true);
+        g_drawRoot = buildDraw(*g_last.tree, g_treeCompact, true);
         if (g_drawRoot >= 0) {
             double nextLeaf = 0;
             int maxDepth = 0;
             layoutDraw(g_drawRoot, 0, nextLeaf, maxDepth);
-            // Every slot is as wide as the widest box.
             HDC dc = GetDC(g_treeDraw);
             HGDIOBJ old = SelectObject(dc, g_smallFont);
             int widest = S(30);
@@ -385,7 +358,6 @@ void rebuildTreeDrawing() {
             g_levelH = g_boxH + S(26);
             g_drawW = static_cast<int>(nextLeaf * g_slotW) + 2 * S(16);
             g_drawH = static_cast<int>((maxDepth + 1) * g_levelH) + 2 * S(16);
-            // Start with the root (Program) in the middle of the view.
             RECT view;
             GetClientRect(g_treeDraw, &view);
             g_scrollX = static_cast<int>(S(16) + g_draw[g_drawRoot].slot * g_slotW + g_slotW / 2 -
@@ -410,7 +382,6 @@ void paintTreeDrawing(HDC dc, RECT rc) {
     auto cy = [&](const DrawNode& d) { return margin + d.depth * g_levelH - g_scrollY; };
     const double halfW = (g_slotW - S(14)) / 2;
 
-    // Lines from each parent's bottom edge to each child's top edge.
     HPEN linePen = CreatePen(PS_SOLID, std::max(1, S(1)), RGB(110, 110, 130));
     HGDIOBJ oldPen = SelectObject(dc, linePen);
     for (const DrawNode& d : g_draw) {
@@ -420,7 +391,6 @@ void paintTreeDrawing(HDC dc, RECT rc) {
             LineTo(dc, static_cast<int>(cx(c)), static_cast<int>(cy(c)));
         }
     }
-    // Boxes: blue = nonterminal (with its production), green = token, grey = epsilon.
     HPEN boxPen = CreatePen(PS_SOLID, std::max(1, S(1)), RGB(60, 60, 80));
     SelectObject(dc, boxPen);
     SelectObject(dc, g_smallFont);
@@ -506,13 +476,12 @@ LRESULT CALLBACK TreeViewProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_LBUTTONDOWN:
-            SetFocus(hwnd);  // so the mouse wheel scrolls the drawing
+            SetFocus(hwnd);
             return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-// ------------------------------------------------------------------ translation
 void clearResults() {
     SetWindowTextW(g_cpp, L"");
     ListView_DeleteAllItems(g_tokens);
@@ -533,7 +502,7 @@ void translate() {
     const Automaton* dfa = g_store.find(g_selectedId);
     g_last = compileMiniPy(sourceText(), dfa, "editor");
     const CompileResult& r = g_last;
-    rebuildTreeDrawing();  // empty drawing when the program did not parse
+    rebuildTreeDrawing();
 
     if (r.lexOk) {
         int i = 1;
@@ -583,12 +552,6 @@ void translate() {
     }
 }
 
-// ------------------------------------------------------------------ run (F6)
-// Run is not a compiler phase: it hands our output to a real C++ compiler (g++) to
-// show that the translation works. It translates the editor text, writes the C++ to
-// %TEMP%\minipy_run\program.cpp, compiles it, runs program.exe with the text of the
-// input box as its standard input, and shows what it printed. A program that runs
-// longer than 5 seconds (e.g. "while True:") or prints more than 1 MB is stopped.
 std::wstring findCompiler() {
     wchar_t buf[MAX_PATH];
     DWORD n = SearchPathW(nullptr, L"g++.exe", nullptr, MAX_PATH, buf, nullptr);
@@ -600,7 +563,6 @@ struct RunInfo {
     DWORD exitCode = 0, ms = 0;
 };
 
-// Runs cmdLine with standard input from inFile and output (stdout + stderr) to outFile.
 RunInfo runRedirected(std::wstring cmdLine, const std::wstring& inFile, const std::wstring& outFile,
                       DWORD timeoutMs) {
     RunInfo info;
@@ -741,7 +703,6 @@ void gotoSource(int line, int column) {
     SetFocus(g_source);
 }
 
-// ------------------------------------------------------------------ files
 void saveCpp() {
     if (g_lastCpp.empty()) {
         setStatus(L"Nothing to save: translate a valid program first.");
@@ -776,24 +737,11 @@ void openSource() {
     std::ostringstream ss;
     ss << in.rdbuf();
     std::string text = ss.str();
-    if (text.size() >= 3 && text.compare(0, 3, "\xEF\xBB\xBF") == 0) text.erase(0, 3);  // BOM
+    if (text.size() >= 3 && text.compare(0, 3, "\xEF\xBB\xBF") == 0) text.erase(0, 3);
     SetWindowTextW(g_source, toEditText(text).c_str());
     setStatus(L"Opened " + std::wstring(file) + L". Press Translate (F5).");
 }
 
-// ------------------------------------------------------------------ automaton diagram
-// The DFA is drawn as "lanes", one per kind of token, so that no two arrows cross:
-//   * The start state q0 is the tall blue bar on the left. Every arrow leaving it is
-//     a transition from q0, drawn as a short horizontal arrow into its lane.
-//   * Inside a lane, states sit in columns by their distance from q0 (breadth-first
-//     depth) and follow the breadth-first tree: the first next state stays on the
-//     same row, others branch down with an elbow arrow.
-//   * A transition that is not part of that tree (going back, e.g. STR_ESC -> STR_BODY,
-//     or into another lane, e.g. LEAD_DOT -> DOUBLE) points to a dashed copy of its
-//     target, so the arrow stays short. A dashed box is the same state drawn again.
-//   * Self-loops are a small arc on top of the box with their label above it.
-//   * Lanes are grouped by token family on tinted bands (names, numbers, strings,
-//     operators, punctuation, spacing). The view scrolls when it does not fit.
 struct P2 { double x, y; };
 
 void drawArrowHead(HDC dc, P2 tip, P2 dir) {
@@ -810,18 +758,18 @@ void drawArrowHead(HDC dc, P2 tip, P2 dir) {
 
 struct AutBox {
     int state = -1;
-    bool ghost = false;  // dashed copy of a state drawn elsewhere
+    bool ghost = false;
     int depth = 0, row = 0;
     double x = 0, y = 0, hw = 0;
-    std::wstring text, loop;  // loop = self-loop label ("" if none)
+    std::wstring text, loop;
 };
 struct AutEdge { int from, to; std::wstring label; };
 struct AutBand { std::wstring title; double top, bottom; COLORREF fill; };
 struct AutLayout {
     bool valid = false;
     std::vector<AutBox> boxes;
-    std::vector<AutEdge> edges;                          // inside lanes
-    std::vector<std::pair<int, std::wstring>> starts;    // q0 -> box, label
+    std::vector<AutEdge> edges;
+    std::vector<std::pair<int, std::wstring>> starts;
     std::vector<AutBand> bands;
     double hh = 0, barX = 0, barW = 0, barTop = 0, barBottom = 0, startColW = 0;
     int width = 0, height = 0, startId = 0;
@@ -841,7 +789,7 @@ int tokenFamily(const std::string& rootName) {
     for (size_t f = 0; f < fam.size(); ++f)
         for (const std::string& n : fam[f])
             if (n == rootName) return static_cast<int>(f);
-    return static_cast<int>(fam.size());  // other
+    return static_cast<int>(fam.size());
 }
 
 void updateAutScrollbars() {
@@ -882,7 +830,6 @@ void layoutAutomaton() {
     GetTextExtentPoint32W(dc, L"Ag", 2, &tsz);
     const double th = tsz.cy;
 
-    // Parallel transitions merged into one labelled edge, kept in transition order.
     std::vector<std::pair<std::pair<int, int>, std::wstring>> merged;
     for (const DfaTransition& t : a->transitions) {
         auto it = std::find_if(merged.begin(), merged.end(),
@@ -901,7 +848,6 @@ void layoutAutomaton() {
         return L"q" + std::to_wstring(a->states[s].id) + L" " + widen(a->states[s].name);
     };
 
-    // Lanes: one per state reached straight from q0, ordered by token family.
     std::vector<int> roots;
     for (const auto& m : merged)
         if (m.first.first == a->start && m.first.second != a->start &&
@@ -911,8 +857,6 @@ void layoutAutomaton() {
         int fx = tokenFamily(a->states[x].name), fy = tokenFamily(a->states[y].name);
         return fx != fy ? fx < fy : a->states[x].id < a->states[y].id;
     });
-    // Breadth-first tree inside each lane, lane by lane: a state belongs to the first
-    // lane that reaches it (so DOUBLE stays with INT; LEAD_DOT points to a copy).
     for (int r : roots) depth[r] = 1, parent[r] = a->start;
     for (int r : roots) {
         std::vector<int> order{r};
@@ -925,7 +869,6 @@ void layoutAutomaton() {
                 }
     }
 
-    // Place each lane as a small tree; returns the last row used.
     std::vector<int> rowFamily;
     std::function<int(int, int, int)> place = [&](int s, int d, int row) -> int {
         const int b = static_cast<int>(g_aut.boxes.size());
@@ -942,7 +885,7 @@ void layoutAutomaton() {
             (parent[m.first.second] == s ? real : ghosts).push_back(m.first.second);
         }
         std::stable_sort(real.begin(), real.end(), [&](int x, int y) {
-            return a->states[x].accepting && !a->states[y].accepting;  // accepting path stays on the row
+            return a->states[x].accepting && !a->states[y].accepting;
         });
         int last = row;
         bool first = true;
@@ -970,7 +913,7 @@ void layoutAutomaton() {
         return last;
     };
     int nextRow = 0;
-    std::vector<std::pair<int, int>> laneRows;  // first row of each lane, family
+    std::vector<std::pair<int, int>> laneRows;
     for (int r : roots) {
         const int f = tokenFamily(a->states[r].name);
         g_aut.starts.push_back({static_cast<int>(g_aut.boxes.size()), label(a->start, r)});
@@ -978,7 +921,6 @@ void layoutAutomaton() {
         for (int k = nextRow; k <= last; ++k) rowFamily.push_back(f);
         nextRow = last + 1;
     }
-    // States that q0 cannot reach go in a lane of their own at the bottom.
     for (int s = 0; s < n; ++s) {
         if (depth[s] >= 0) continue;
         AutBox box;
@@ -991,7 +933,6 @@ void layoutAutomaton() {
         rowFamily.push_back(99);
     }
 
-    // Sizes.
     const double hh = th / 2 + S(5);
     g_aut.hh = hh;
     int maxDepth = 1;
@@ -1001,8 +942,6 @@ void layoutAutomaton() {
     }
     std::vector<double> colHalf(maxDepth + 1, 0.0);
     for (const AutBox& b : g_aut.boxes) colHalf[b.depth] = std::max(colHalf[b.depth], b.hw);
-    // Transition labels are drawn in bold so that one-character labels such as '.'
-    // and ',' are easy to see.
     SelectObject(dc, g_boldFont);
     double edgeLabelW = 0, startLabelW = 0;
     for (const AutEdge& e : g_aut.edges) edgeLabelW = std::max(edgeLabelW, textW(e.label));
@@ -1025,7 +964,6 @@ void layoutAutomaton() {
     colX[1] = g_aut.barX + g_aut.barW + g_aut.startColW + colHalf[1];
     for (int d = 2; d <= maxDepth; ++d) colX[d] = colX[d - 1] + colHalf[d - 1] + gap + colHalf[d];
 
-    // Rows: extra space above rows that have a self-loop; a header above each family.
     std::vector<bool> rowLoop(rowFamily.size(), false);
     for (const AutBox& b : g_aut.boxes)
         if (!b.loop.empty()) rowLoop[b.row] = true;
@@ -1037,7 +975,7 @@ void layoutAutomaton() {
     static const COLORREF famFill[] = {RGB(234, 241, 255), RGB(255, 243, 228), RGB(235, 248, 236),
                                        RGB(244, 238, 255), RGB(231, 246, 248), RGB(242, 242, 244),
                                        RGB(242, 242, 244)};
-    double y = margin + 2 * th + S(40);  // below the legend and the start arrow
+    double y = margin + 2 * th + S(40);
     g_aut.barTop = y;
     for (size_t r = 0; r < rowFamily.size(); ++r) {
         const bool newFamily = r == 0 || rowFamily[r] != rowFamily[r - 1];
@@ -1090,7 +1028,7 @@ void paintAutomaton(HDC dc, RECT rc) {
     SIZE tsz{};
     GetTextExtentPoint32W(dc, L"Ag", 2, &tsz);
     const double th = tsz.cy, hh = L.hh;
-    auto text = [&](const std::wstring& s, double cx, double cy, COLORREF c) {  // centred
+    auto text = [&](const std::wstring& s, double cx, double cy, COLORREF c) {
         SIZE sz{};
         GetTextExtentPoint32W(dc, s.c_str(), static_cast<int>(s.size()), &sz);
         SetTextColor(dc, c);
@@ -1099,13 +1037,11 @@ void paintAutomaton(HDC dc, RECT rc) {
     };
     const COLORREF ink = RGB(55, 60, 80), labelInk = RGB(25, 55, 150), blue = RGB(30, 95, 205);
 
-    // Legend.
     SetTextColor(dc, RGB(60, 60, 70));
     TextOutW(dc, S(14), S(8), L.legend1.c_str(), static_cast<int>(L.legend1.size()));
     SetTextColor(dc, RGB(105, 105, 115));
     TextOutW(dc, S(14), static_cast<int>(S(10) + th), L.legend2.c_str(), static_cast<int>(L.legend2.size()));
 
-    // Family bands with their titles.
     const double barRight = L.barX + L.barW;
     for (const AutBand& b : L.bands) {
         HBRUSH br = CreateSolidBrush(b.fill);
@@ -1127,7 +1063,6 @@ void paintAutomaton(HDC dc, RECT rc) {
         LineTo(dc, static_cast<int>(x1), static_cast<int>(y1));
     };
 
-    // Arrows from q0 into each lane (labels in bold, boxes in the normal font).
     SelectObject(dc, g_boldFont);
     for (const auto& s : L.starts) {
         const AutBox& b = L.boxes[s.first];
@@ -1136,7 +1071,6 @@ void paintAutomaton(HDC dc, RECT rc) {
         drawArrowHead(dc, {x1, b.y}, {1, 0});
         text(s.second, barRight + L.startColW / 2, b.y - th / 2 - S(1), labelInk);
     }
-    // Arrows inside lanes: straight on the same row, an elbow down to a lower row.
     for (const AutEdge& e : L.edges) {
         const AutBox& u = L.boxes[e.from];
         const AutBox& v = L.boxes[e.to];
@@ -1154,7 +1088,6 @@ void paintAutomaton(HDC dc, RECT rc) {
         drawArrowHead(dc, {x1, v.y}, {1, 0});
         text(e.label, (labelFrom + x1) / 2, v.y - th / 2 - S(1), labelInk);
     }
-    // Self-loops: an arc over the top of the box, its label above.
     SelectObject(dc, GetStockObject(NULL_BRUSH));
     for (const AutBox& b : L.boxes) {
         if (b.loop.empty()) continue;
@@ -1169,7 +1102,6 @@ void paintAutomaton(HDC dc, RECT rc) {
     }
     SelectObject(dc, g_smallFont);
 
-    // The start state q0: a tall bar, with "start" coming in from above.
     {
         HPEN p = CreatePen(PS_SOLID, S(2), blue);
         HBRUSH f = CreateSolidBrush(RGB(214, 229, 255));
@@ -1184,7 +1116,6 @@ void paintAutomaton(HDC dc, RECT rc) {
         drawArrowHead(dc, {cx, L.barTop - S(1)}, {0, 1});
         SetTextColor(dc, blue);
         TextOutW(dc, static_cast<int>(cx + S(6)), static_cast<int>(L.barTop - S(24)), L"start", 5);
-        // "q0 START" written along the bar, repeated so it stays visible while scrolling.
         LOGFONTW lf{};
         GetObjectW(g_boldFont, sizeof lf, &lf);
         lf.lfEscapement = lf.lfOrientation = 900;
@@ -1205,7 +1136,6 @@ void paintAutomaton(HDC dc, RECT rc) {
         DeleteObject(bb);
     }
 
-    // States.
     HPEN statePen = CreatePen(PS_SOLID, std::max(1, S(1)) + 1, RGB(45, 50, 65));
     HPEN ghostPen = CreatePen(PS_DOT, 1, RGB(120, 120, 135));
     const int corner = static_cast<int>(hh * 1.2);
@@ -1250,7 +1180,6 @@ LRESULT CALLBACK AutomatonViewProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             HDC dc = BeginPaint(hwnd, &ps);
             RECT rc;
             GetClientRect(hwnd, &rc);
-            // Double buffering to avoid flicker while resizing or scrolling.
             HDC mem = CreateCompatibleDC(dc);
             HBITMAP bmp = CreateCompatibleBitmap(dc, std::max(1L, rc.right), std::max(1L, rc.bottom));
             HGDIOBJ old = SelectObject(mem, bmp);
@@ -1298,13 +1227,12 @@ LRESULT CALLBACK AutomatonViewProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_LBUTTONDOWN:
-            SetFocus(hwnd);  // so the mouse wheel scrolls the diagram
+            SetFocus(hwnd);
             return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-// ------------------------------------------------------------------ layout
 void showPage(int page) {
     g_page = page;
     TabCtrl_SetCurSel(g_tabs, page);
@@ -1355,14 +1283,12 @@ void layout() {
     const int dx = d.left, dy = d.top, dw = d.right - d.left, dh = d.bottom - d.top;
 
     place(g_cpp, dx, dy, dw, dh);
-    // Run output tab: a small input box on top, the program's output below.
     const int inH = S(70);
     place(g_runInLabel, dx, dy + S(2), dw, S(18));
     place(g_runIn, dx, dy + S(22), dw, inH);
     place(g_runOut, dx, dy + S(28) + inH, dw, std::max(10, dh - S(28) - inH));
     place(g_tokens, dx, dy, dw, dh);
     place(g_diags, dx, dy, dw, dh);
-    // Derivation tree tab: [Show as list/drawing] [Compact] or [Expand all][Collapse all]
     place(g_btnTreeMode, dx, dy, S(120), S(26));
     place(g_chkCompact, dx + S(128), dy + S(3), S(300), S(22));
     place(g_btnExpand, dx + S(128), dy, S(100), S(26));
@@ -1389,7 +1315,6 @@ void layout() {
     place(g_autView, dx + cw + g, dy, std::max(10, dw - cw - g), dh);
 }
 
-// ------------------------------------------------------------------ creation
 HWND mk(const wchar_t* cls, const wchar_t* text, DWORD style, int id, DWORD ex = 0) {
     HWND h = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 10, 10, g_main,
                              reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_inst, nullptr);
@@ -1549,7 +1474,6 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == IDT_CARET) updateCaret();
             return 0;
         case WM_CTLCOLORSTATIC: {
-            // Read-only edits keep a white background for readability.
             HWND ctl = reinterpret_cast<HWND>(lp);
             if (ctl == g_cpp || ctl == g_trace || ctl == g_autDef) {
                 SetBkColor(reinterpret_cast<HDC>(wp), RGB(255, 255, 255));
@@ -1619,10 +1543,6 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-// ------------------------------------------------------------------ self-capture
-// `minipy_gui.exe --capture <folder>` translates the demo (and the 'quanity'
-// error demo), saves a PNG of every tab, and exits. Used to check the layout
-// without driving the desktop.
 int pngEncoderClsid(CLSID* clsid) {
     UINT num = 0, size = 0;
     Gdiplus::GetImageEncodersSize(&num, &size);
@@ -1647,7 +1567,7 @@ void captureWindow(const std::wstring& path) {
     HDC mem = CreateCompatibleDC(screen);
     HBITMAP bmp = CreateCompatibleBitmap(screen, w, h);
     HGDIOBJ old = SelectObject(mem, bmp);
-    PrintWindow(g_main, mem, 2 /* PW_RENDERFULLCONTENT */);
+    PrintWindow(g_main, mem, 2 );
     SelectObject(mem, old);
     {
         Gdiplus::Bitmap image(bmp, nullptr);
@@ -1679,7 +1599,6 @@ void runCapture(const std::wstring& dir) {
         pumpMessages();
         captureWindow(dir + L"\\" + std::to_wstring(p + 1) + L"_" + names[p] + L".png");
     }
-    // Run (F6): the demo, then a program that reads input, then an endless loop.
     runProgram();
     pumpMessages();
     captureWindow(dir + L"\\2_run_demo.png");
@@ -1696,7 +1615,6 @@ void runCapture(const std::wstring& dir) {
     captureWindow(dir + L"\\2c_run_endless.png");
     SetWindowTextW(g_source, toEditText(demoProgram()).c_str());
     translate();
-    // The automaton diagram scrolled to the bottom.
     showPage(PAGE_AUTOMATON);
     g_autScrollY = 1 << 20;
     updateAutScrollbars();
@@ -1705,7 +1623,6 @@ void runCapture(const std::wstring& dir) {
     captureWindow(dir + L"\\6b_automaton_bottom.png");
     g_autScrollY = 0;
     updateAutScrollbars();
-    // The derivation tree as a list, and as a full (not compact) drawing.
     g_treeDrawing = false;
     showPage(PAGE_TREE);
     pumpMessages();
@@ -1728,13 +1645,11 @@ void runCapture(const std::wstring& dir) {
     captureWindow(dir + L"\\5_diagnostics_error_demo.png");
 }
 
-}  // namespace
+}
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     g_inst = inst;
     SetProcessDPIAware();
-    // Activate the Common Controls v6 manifest stored as resource ID 2 (see
-    // minipy_gui.rc) so buttons, tabs and lists use Windows visual styles.
     ACTCTXW actx{};
     actx.cbSize = sizeof actx;
     actx.dwFlags = ACTCTX_FLAG_HMODULE_VALID | ACTCTX_FLAG_RESOURCE_NAME_VALID;
@@ -1780,7 +1695,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         Gdiplus::GdiplusStartupInput gin;
         ULONG_PTR gtoken = 0;
         Gdiplus::GdiplusStartup(&gtoken, &gin, nullptr);
-        // Position the window off-screen so the capture does not disturb the desktop.
         SetWindowPos(hwnd, nullptr, -4000, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd);

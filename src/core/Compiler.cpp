@@ -1,4 +1,3 @@
-// Compiler.cpp - runs the phases in order and stops at the first failing phase.
 #include "Compiler.h"
 
 namespace minipy {
@@ -23,7 +22,6 @@ CompileResult compileMiniPy(const std::string& source, const Automaton* dfa,
         return r;
     }
 
-    // Phase 1: lexical analysis with the selected DFA.
     LexResult lex = tokenize(source, *dfa);
     if (!lex.ok) {
         r.diagnostics.push_back(lex.error);
@@ -32,7 +30,6 @@ CompileResult compileMiniPy(const std::string& source, const Automaton* dfa,
     r.lexOk = true;
     r.tokens = std::move(lex.tokens);
 
-    // Phase 2: syntax analysis -> derivation tree.
     ParseResult parse = parseProgram(r.tokens);
     if (!parse.ok) {
         r.diagnostics.push_back(parse.error);
@@ -41,7 +38,6 @@ CompileResult compileMiniPy(const std::string& source, const Automaton* dfa,
     r.parseOk = true;
     r.tree = std::move(parse.root);
 
-    // Phase 3: semantic analysis -> typed program + symbol table.
     SemanticResult sem = analyze(*r.tree);
     r.symbols = sem.program.symbols;
     r.attributeTrace = std::move(sem.attributeTrace);
@@ -51,10 +47,9 @@ CompileResult compileMiniPy(const std::string& source, const Automaton* dfa,
     }
     r.semanticOk = true;
 
-    // Phase 4: code generation from the checked program.
     r.cpp = generateCpp(sem.program, sourceName);
     r.ok = true;
     return r;
 }
 
-}  // namespace minipy
+}

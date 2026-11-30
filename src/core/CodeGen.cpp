@@ -1,9 +1,3 @@
-// CodeGen.cpp - walks the typed AST and emits a complete C++17 program.
-//
-// The output is a direct translation: plain declarations, C++ operators, cout for
-// print and cin / getline for input, with no helper functions. Where C++ behaves
-// differently from Python (for example -7 // 2 is -3 in C++ but -4 in Python, and
-// cout prints 21.0 as 21), the C++ behaviour is kept; README lists these cases.
 #include "CodeGen.h"
 
 #include <cstdio>
@@ -26,8 +20,6 @@ std::string cppStringLiteral(const std::string& v) {
                 if (c >= 0x20 && c < 0x7F) {
                     out += static_cast<char>(c);
                 } else {
-                    // Non-ASCII bytes (e.g. UTF-8) as 3-digit octal escapes, so the
-                    // output does not depend on the C++ compiler's source charset.
                     char buf[8];
                     std::snprintf(buf, sizeof buf, "\\%03o", c);
                     out += buf;
@@ -39,7 +31,6 @@ std::string cppStringLiteral(const std::string& v) {
 
 namespace {
 
-// C++ precedence levels used to decide where parentheses are needed.
 enum Prec { kAtom = 100, kUnary = 90, kMul = 80, kAdd = 70, kShift = 65, kRel = 60, kEq = 55,
             kAnd = 40, kOr = 30, kCond = 20 };
 
@@ -71,7 +62,6 @@ const char* defaultValue(Type t) {
     }
 }
 
-// Calls fn on every expression node inside e (including e).
 void visitExpr(const Expr& e, const std::function<void(const Expr&)>& fn) {
     fn(e);
     if (e.lhs) visitExpr(*e.lhs, fn);
@@ -79,7 +69,6 @@ void visitExpr(const Expr& e, const std::function<void(const Expr&)>& fn) {
     for (const auto& o : e.operands) visitExpr(*o, fn);
 }
 
-// Calls fn on every expression and visits nested statements.
 void visitStmts(const std::vector<Stmt>& body, const std::function<void(const Expr&)>& fn,
                 const std::function<void(const Stmt&)>& onStmt) {
     for (const Stmt& s : body) {
@@ -92,7 +81,6 @@ void visitStmts(const std::vector<Stmt>& body, const std::function<void(const Ex
     }
 }
 
-// The literal step of a range(), or 0 when the step is not a literal.
 int literalStep(const Stmt& loop) {
     if (loop.args.size() < 3) return 1;
     const Expr& st = *loop.args[2];
@@ -115,8 +103,6 @@ public:
     std::string run(const std::string& sourceName) {
         std::ostringstream body;
         for (const Stmt& st : prog_.statements) {
-            // Variables first assigned inside this statement's blocks are declared
-            // here, so they stay visible after the block (Python scoping).
             std::vector<std::string> names;
             if (st.kind != Stmt::Kind::Assign) collectDeclarations(st, names);
             for (const std::string& n : names) {
@@ -155,15 +141,13 @@ private:
     std::set<std::string> hoisted_;
     std::set<std::string> taken_;
     std::set<std::string> simpleLoopVars_;
-    std::set<std::string> reads_;  // variables whose value is read somewhere (not only x += ...)
+    std::set<std::string> reads_;
 
     bool uses(const std::string& h) const { return helpers_.count(h) > 0; }
     void need(const std::string& h) { helpers_.insert(h); }
 
     static std::string boolNote(Type t) { return t == Type::Bool ? "  // bool" : ""; }
 
-    // [[maybe_unused]] keeps the C++ compiler quiet about variables that the MiniPy
-    // program assigns but never reads.
     std::string declarationPrefix(const Symbol& s) const { return reads_.count(s.name) ? "" : "[[maybe_unused]] "; }
 
     std::string name(const std::string& miniPyName) const {
@@ -178,9 +162,6 @@ private:
         return n;
     }
 
-    // A loop variable can be declared in the C++ for itself ("for (int i = 0; ...)")
-    // when it is used only inside its loops, never assigned anywhere else, the step
-    // is a literal, and the body cannot change the end value (C++ re-evaluates it).
     void findSimpleLoops() {
         std::map<std::string, std::vector<const Stmt*>> loops;
         visitStmts(prog_.statements, [](const Expr&) {}, [&](const Stmt& s) {
@@ -219,8 +200,6 @@ private:
             for (const Stmt& c : b) collectDeclarations(c, out);
         for (const Stmt& c : s.elseBody) collectDeclarations(c, out);
     }
-
-    // ---------------------------------------------------------- statements
 
     static std::string pad(int level) { return std::string(4 * level, ' '); }
 
@@ -263,8 +242,6 @@ private:
         const std::string target = sym->cppName;
         const bool declare = s.op == "=" && s.declares && !hoisted_.count(s.name);
         if (const Expr* input = inputCall(*s.value)) {
-            // x = input("prompt")       ->  cout << "prompt"; getline(cin >> ws, x);
-            // x = int(input("prompt"))  ->  cout << "prompt"; cin >> x;
             if (declare) o << in << cppType(sym->type) << " " << target << ";\n";
             if (!input->operands.empty()) o << in << "cout << " << printable(*input->operands[0]) << ";\n";
             if (sym->type == Type::Str) o << in << "getline(cin >> ws, " << target << ");\n";
@@ -277,19 +254,18 @@ private:
             o << target << " = " << value(*s.value).text << ";" << (declare ? boolNote(sym->type) : "") << "\n";
             return;
         }
-        const std::string op = s.op.substr(0, s.op.size() - 1);  // "+=" -> "+"
+        const std::string op = s.op.substr(0, s.op.size() - 1);
         const bool decimal = sym->type == Type::Double || sym->type == Type::Float;
         if (op == "//" && !decimal) {
             o << in << target << " /= " << value(*s.value).text << ";\n";
-        } else if (op == "//" || (op == "%" && decimal)) {  // floor(x / e) / fmod(x, e)
+        } else if (op == "//" || (op == "%" && decimal)) {
             o << in << target << " = " << arithmetic(op, sym->type, target, kAtom, sym->type,
                                                       *s.value).text << ";\n";
-        } else {  // += -= *= /= %=
+        } else {
             o << in << target << " " << s.op << " " << value(*s.value).text << ";\n";
         }
     }
 
-    // The input() call when `e` is input(...), int(input(...)) or float(input(...)).
     static const Expr* inputCall(const Expr& e) {
         const Expr* v = &e;
         if (v->kind == Expr::Kind::Call && (v->name == "int" || v->name == "float") &&
@@ -298,7 +274,6 @@ private:
         return (v->kind == Expr::Kind::Call && v->name == "input") ? v : nullptr;
     }
 
-    // The literal text of a str or bool literal argument, if it is one.
     static bool literalText(const Expr& e, std::string* out) {
         if (e.kind == Expr::Kind::Group) return literalText(*e.lhs, out);
         if (e.kind == Expr::Kind::StrLit) { *out = e.strValue; return true; }
@@ -306,8 +281,6 @@ private:
         return false;
     }
 
-    // print(a, b): values separated by spaces, then a newline. Literal text and the
-    // spaces are merged into one C++ string: print("total:", t) -> cout << "total: " << t
     std::string print(const Stmt& s) {
         std::vector<std::string> items;
         std::string text;
@@ -328,7 +301,6 @@ private:
         return line + ";";
     }
 
-    // A non-literal argument of print(); a bool is shown as True / False.
     std::string printable(const Expr& e) {
         switch (e.type) {
             case Type::Bool: return "(" + wrap(value(e), kCond + 1) + " ? \"True\" : \"False\")";
@@ -349,12 +321,9 @@ private:
             return v + (step > 0 ? " += " + std::to_string(step) : " -= " + std::to_string(-step));
         };
         if (simpleLoopVars_.count(s.name)) {
-            // for i in range(a, b): print(i)  ->  for (int i = a; i < b; i++)
             o << in << "for (int " << var << " = " << start << "; " << var << (step > 0 ? " < " : " > ")
               << stop << "; " << advance(var) << ") {\n";
         } else {
-            // The variable is used after the loop or changed inside it, so a separate
-            // counter runs the loop and the end value is computed once, as in Python.
             const std::string it = freshName(var + "_it"), end = freshName(var + "_end");
             o << in << "for (int " << it << " = " << start << ", " << end << " = " << stop;
             if (step != 0) {
@@ -370,9 +339,6 @@ private:
         o << in << "}\n";
     }
 
-    // ---------------------------------------------------------- expressions
-
-    // Truth value of any expression, for if/while/not/and/or.
     std::string condition(const Expr& e) { return truth(e).text; }
 
     Code truth(const Expr& e) {
@@ -380,7 +346,6 @@ private:
         return value(e);
     }
 
-    // `e` converted to the decimal type `to` (int/bool -> float/double, float -> double).
     std::string cast(const Expr& e, Type to) {
         if (e.type == to || (e.type == Type::Bool && to == Type::Int)) return value(e).text;
         if (e.kind == Expr::Kind::IntLit) return std::to_string(e.intValue) + (to == Type::Float ? ".0f" : ".0");
@@ -391,7 +356,6 @@ private:
         return e.kind == Expr::Kind::StrLit || (e.kind == Expr::Kind::Group && isStrLit(*e.lhs));
     }
 
-    // A str expression usable before ".size()" / ".empty()" (a literal needs string(...)).
     std::string strObject(const Expr& e) {
         if (isStrLit(e)) return "string(" + value(e).text + ")";
         return wrap(value(e), kAtom);
@@ -401,7 +365,7 @@ private:
         switch (e.kind) {
             case Expr::Kind::BoolLit: return {e.boolValue ? "1" : "0", kAtom};
             case Expr::Kind::IntLit: return {std::to_string(e.intValue), kAtom};
-            case Expr::Kind::RealLit: return {e.literal, kAtom};  // "3.5" / "2.5f" are valid C++
+            case Expr::Kind::RealLit: return {e.literal, kAtom};
             case Expr::Kind::StrLit: return {cppStringLiteral(e.strValue), kAtom};
             case Expr::Kind::Var: return {name(e.name), kAtom};
             case Expr::Kind::Group: return {"(" + value(*e.lhs).text + ")", kAtom};
@@ -416,7 +380,6 @@ private:
             }
             case Expr::Kind::Logical: {
                 const bool isAnd = e.op == "and";
-                // && inside || gets explicit parentheses (clearer, and avoids -Wparentheses).
                 const int minPrec = isAnd ? kAnd : kOr + 11;
                 std::string l = wrap(truth(*e.lhs), minPrec), r = wrap(truth(*e.rhs), minPrec + (isAnd ? 1 : 0));
                 return {l + (isAnd ? " && " : " || ") + r, isAnd ? kAnd : kOr};
@@ -446,18 +409,12 @@ private:
             const std::string& op = e.ops[0];
             return {parts[0], (op == "==" || op == "!=") ? kEq : kRel};
         }
-        // Python's a < b < c means (a < b) and (b < c).
         std::string text;
         for (size_t i = 0; i < parts.size(); ++i) text += (i ? " && (" : "(") + parts[i] + ")";
         return {text, kAnd};
     }
 
-    // `left op right` in plain C++, where left is already C++ text of type leftType
-    // and the result has MiniPy type `type`.
-    //   int / int  -> double(a) / b   (Python's / always gives a decimal)
-    //   int // int -> a / b           decimal // decimal -> floor(a / b)
-    //   int % int  -> a % b           decimal % decimal  -> fmod(a, b)
-    Code arithmetic(const std::string& op, Type /*type*/, const std::string& leftText, int leftPrec,
+    Code arithmetic(const std::string& op, Type , const std::string& leftText, int leftPrec,
                     Type leftType, const Expr& r) {
         const bool ints = (leftType == Type::Int || leftType == Type::Bool) &&
                           (r.type == Type::Int || r.type == Type::Bool);
@@ -495,7 +452,6 @@ private:
             return {"abs(" + value(arg(0)).text + ")", kAtom};
         }
         if (f == "len") return {"int(" + strObject(arg(0)) + ".size())", kAtom};
-        // min / max: all arguments converted to the result type.
         need("algorithm");
         std::string list;
         for (size_t i = 0; i < e.operands.size(); ++i) {
@@ -507,7 +463,6 @@ private:
         return {f + "({" + list + "})", kAtom};
     }
 
-    // str(x) in C++.
     std::string toStr(const Expr& e) {
         switch (e.type) {
             case Type::Str: return value(e).text;
@@ -519,11 +474,11 @@ private:
     }
 };
 
-}  // namespace
+}
 
 std::string generateCpp(const CheckedProgram& prog, const std::string& sourceName) {
     Generator g(prog);
     return g.run(sourceName);
 }
 
-}  // namespace minipy
+}

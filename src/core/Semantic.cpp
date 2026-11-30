@@ -1,34 +1,3 @@
-// Semantic.cpp - left-to-right attribute evaluator over the derivation tree.
-//
-// Attribute equations (in the style of Chapter 5, p.14 and p.31-35). Production
-// numbers refer to Grammar.cpp / docs/DESIGN.md.
-//
-//   p8  SimpleStmt -> id AssignOp Expr
-//         evaluate Expr FIRST with the current attributes (so "x = x + 1" fails
-//         when x is new), then:
-//         AssignOp '=' : if id not in the table : add (id, Expr.type, line, col)
-//                        else if types differ   : error "incompatible reassignment"
-//         AssignOp '+=' etc.: id must already be assigned and type(id op Expr) = type(id)
-//         assigned' := assigned U {id}
-//   p22-p25 if/elif/else : assigned after = intersection of every branch's result
-//   p26 while            : assigned after = assigned before (the body may not run),
-//                          or the states at 'break' for 'while True'
-//   p27 for              : the loop variable is an int; same rule as while
-//   p32-p62 expressions  : the inherited attribute `left` carries the expression built
-//                          so far into each *Tail; `type` is synthesized:
-//
-//   Type rules (bool < int < float < double; "num" = any of these):
-//     num + - * num       -> the wider type (bool counts as int)
-//     num / num           -> double, or float if a float is involved and no double
-//     num // % num        -> int for int/bool operands, otherwise the wider type
-//     str + str -> str
-//     - num, + num        -> num (bool becomes int)
-//     a < b, a == b ...   -> bool; operands both num or both str
-//     not x               -> bool (x of any type: its truth value is used)
-//     a and b, a or b     -> bool if both are bool; with other operands the result
-//                            may only be used as a condition (Python would return
-//                            one of the operands, not a bool)
-//     anything else       -> <error>, reported once
 #include "Semantic.h"
 
 #include <algorithm>
@@ -71,11 +40,8 @@ const Symbol* SymbolTable::find(const std::string& name) const {
     return nullptr;
 }
 
-// ------------------------------------------------------------ safe C++ names
-
 bool isCppReservedWord(const std::string& n) {
     static const std::set<std::string> reserved = {
-        // C++ keywords (C++20 list, which includes all C++17 keywords)
         "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break",
         "case", "catch", "char", "char8_t", "char16_t", "char32_t", "class", "compl", "concept",
         "const", "consteval", "constexpr", "constinit", "const_cast", "continue", "co_await",
@@ -88,12 +54,9 @@ bool isCppReservedWord(const std::string& n) {
         "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid",
         "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t",
         "while", "xor", "xor_eq",
-        // identifiers with special meaning in some contexts
         "final", "override", "import", "module",
-        // std names the generated program uses (visible through "using namespace std;")
         "main", "std", "cout", "cin", "cerr", "string", "getline", "to_string", "abs", "min",
         "max", "stoi", "stod", "floor", "fmod", "ws",
-        // object-like macros that <iostream>/<string> may pull in
         "NULL", "EOF", "WEOF", "errno", "stdin", "stdout", "stderr", "BUFSIZ", "FILENAME_MAX",
         "FOPEN_MAX", "TMP_MAX", "L_tmpnam", "SEEK_SET", "SEEK_CUR", "SEEK_END", "EXIT_SUCCESS",
         "EXIT_FAILURE", "RAND_MAX", "MB_CUR_MAX", "MB_LEN_MAX", "CHAR_BIT", "CHAR_MIN",
@@ -106,8 +69,6 @@ bool isCppReservedWord(const std::string& n) {
 
 namespace {
 
-// Names beginning with '_' or containing "__" are reserved for the C++
-// implementation, so they are renamed too.
 bool needsRename(const std::string& n) {
     return isCppReservedWord(n) || n.empty() || n[0] == '_' || n.find("__") != std::string::npos;
 }
@@ -137,19 +98,18 @@ int editDistance(const std::string& a, const std::string& b) {
     return prev[b.size()];
 }
 
-// Wider of two numeric types; bool behaves as int in arithmetic.
 Type widen(Type a, Type b) {
     Type w = std::max(a, b);
     return w == Type::Bool ? Type::Int : w;
 }
 
-}  // namespace
+}
 
 std::string safeCppName(const std::string& name, const std::vector<std::string>& takenNames) {
     if (!needsRename(name)) return name;
     std::string base = (!name.empty() && name[0] == '_') ? "v" + name : name;
     base = collapseUnderscores(base);
-    if (isCppReservedWord(base)) base += "_";  // class -> class_
+    if (isCppReservedWord(base)) base += "_";
     auto taken = [&](const std::string& c) {
         return isCppReservedWord(c) ||
                std::find(takenNames.begin(), takenNames.end(), c) != takenNames.end();
@@ -161,12 +121,8 @@ std::string safeCppName(const std::string& name, const std::vector<std::string>&
     }
 }
 
-// ------------------------------------------------------------ evaluator
-
 namespace {
 
-// The "definitely assigned" attribute: which variables certainly have a value at
-// this point. `unreachable` marks code after break/continue (it joins as "all").
 struct Flow {
     std::set<std::string> assigned;
     bool unreachable = false;
@@ -186,9 +142,8 @@ using ExprPtr = std::unique_ptr<Expr>;
 class Evaluator {
 public:
     SemanticResult run(const ParseNode& root) {
-        // p1: Program -> StmtList
         result_.program.statements = stmtList(root.child(0));
-        for (const Expr* call : inputCalls_) {  // e.g. input() in the last if/while condition
+        for (const Expr* call : inputCalls_) {
             error(call->line, call->column,
                   "input() can only be used as 'x = input(...)', 'x = int(input(...))' or "
                   "'x = float(input(...))'");
@@ -204,18 +159,16 @@ public:
 
     explicit Evaluator(std::map<std::string, Type> forced) : forced_(std::move(forced)) {}
 
-    // Variables that must be declared with a wider numeric type than their first
-    // assignment (found during run(); analyze() then runs again with them).
     const std::map<std::string, Type>& widened() const { return widened_; }
 
 private:
     SemanticResult result_;
-    Flow cur_;                              // inherited/synthesized "assigned" attribute
-    std::vector<std::vector<Flow>> breaks_; // states at 'break', one list per open loop
-    std::vector<const Expr*> inputCalls_;   // input() calls not yet matched to an assignment
-    std::map<std::string, Type> forced_;    // declared types decided by an earlier pass
-    std::map<std::string, Type> widened_;   // wider types needed (for the next pass)
-    bool minusContext_ = false;             // the next int literal is preceded by '-'
+    Flow cur_;
+    std::vector<std::vector<Flow>> breaks_;
+    std::vector<const Expr*> inputCalls_;
+    std::map<std::string, Type> forced_;
+    std::map<std::string, Type> widened_;
+    bool minusContext_ = false;
 
     Type declaredType(const std::string& name, Type firstValue) const {
         auto it = forced_.find(name);
@@ -239,9 +192,6 @@ private:
     }
     static std::string p(int production) { return "p" + std::to_string(production); }
 
-    // -------------------------------------------------------------- statements
-
-    // p2/p3: walk the StmtList chain left to right.
     std::vector<Stmt> stmtList(const ParseNode& first) {
         std::vector<Stmt> out;
         const ParseNode* list = &first;
@@ -257,11 +207,10 @@ private:
             case P_Stmt_If: out.push_back(ifStmt(nd.child(0))); break;
             case P_Stmt_While: out.push_back(whileStmt(nd.child(0))); break;
             case P_Stmt_For: out.push_back(forStmt(nd.child(0))); break;
-            default: simpleStatements(nd.child(0), nd.child(1), out);  // P_Stmt_Simple
+            default: simpleStatements(nd.child(0), nd.child(1), out);
         }
     }
 
-    // SimpleStmt SimpleTail: one or more simple statements separated by ';' (p73-p76).
     void simpleStatements(const ParseNode& first, const ParseNode& tailNode, std::vector<Stmt>& out) {
         out.push_back(simpleStmt(first));
         const ParseNode* tail = &tailNode;
@@ -273,7 +222,6 @@ private:
         }
     }
 
-    // p20: Block -> NEWLINE INDENT Stmt StmtList DEDENT | p21: Block -> SimpleStmt SimpleTail NEWLINE
     std::vector<Stmt> block(const ParseNode& nd) {
         std::vector<Stmt> out;
         if (nd.production == P_Block_Indented) {
@@ -311,14 +259,11 @@ private:
                           "'" + first.lexeme + "' can only be used inside a while or for loop");
                 } else {
                     if (isBreak) breaks_.back().push_back(cur_);
-                    cur_.unreachable = true;  // the rest of this block never runs
+                    cur_.unreachable = true;
                 }
                 break;
             }
         }
-        // input() becomes a C++ read statement (getline / cin >>), so it may only be
-        // the whole value of an assignment: x = input(...), x = int(input(...)) or
-        // x = float(input(...)).
         if (s.kind == Stmt::Kind::Assign && s.op == "=" && s.value) {
             const Expr* v = s.value.get();
             if (v->kind == Expr::Kind::Call && (v->name == "int" || v->name == "float") &&
@@ -343,17 +288,15 @@ private:
         s.kind = Stmt::Kind::Assign;
         s.name = id.lexeme;
         s.op = opNode.child(0).token.lexeme;
-        // Right-hand side first: a new variable is NOT yet in the table.
         s.value = expr(nd.child(2));
         requireValue(*s.value);
         Type rhs = s.value->type;
         Symbol* sym = table().find(id.lexeme);
 
         if (s.op != "=") {
-            // x op= e  is  x = x op e : x must already have a value.
             if (!useVariable(id, sym)) return;
             const std::string binOp = s.op.substr(0, s.op.size() - 1);
-            const Type result = binaryType(binOp, sym->type, rhs, id, /*report=*/true);
+            const Type result = binaryType(binOp, sym->type, rhs, id, true);
             sym->assignments++;
             if ((binOp == "/" || binOp == "//" || binOp == "%") && isZeroLiteral(*s.value)) {
                 error(s.value->line, s.value->column,
@@ -361,7 +304,7 @@ private:
             }
             if (result != Type::Error && result != sym->type && isNumeric(result) &&
                 isNumeric(sym->type)) {
-                needWider(id, result);  // e.g. total = 0 ... total /= 2 makes total a double
+                needWider(id, result);
             } else if (result != Type::Error && result != sym->type) {
                 error(id.line, id.column,
                       "'" + id.lexeme + " " + s.op + " ...' would make '" + id.lexeme + "' " +
@@ -398,8 +341,6 @@ private:
             sym->assignments++;
             if (rhs != Type::Error && sym->type != Type::Error && rhs != sym->type &&
                 isNumeric(rhs) && isNumeric(sym->type)) {
-                // Numbers mix freely, as in Python: the variable gets the widest type
-                // it is ever assigned (x = 0 ... x = x + 0.5 makes x a double).
                 if (widen(sym->type, rhs) != sym->type) needWider(id, widen(sym->type, rhs));
                 else trace(id.line, p(P_Simple_Assign) + " '" + id.lexeme + "' : " +
                                         typeName(sym->type) + " is assigned " + typeName(rhs) +
@@ -419,7 +360,6 @@ private:
         cur_.assigned.insert(id.lexeme);
     }
 
-    // p22: IfStmt -> if Expr : Block ElsePart ; p23-p25
     Stmt ifStmt(const ParseNode& nd) {
         Stmt s;
         s.kind = Stmt::Kind::If;
@@ -446,10 +386,9 @@ private:
             s.elseBody = block(part->child(2));
             ends.push_back(cur_);
         } else {
-            ends.push_back(before);  // no else: the if may be skipped entirely
+            ends.push_back(before);
         }
         Flow after = ends[0];
-        // "if True:" (or another always-true literal) always runs its first branch.
         if (!isAlwaysTrue(*s.conds[0]))
             for (size_t i = 1; i < ends.size(); ++i) after = meet(after, ends[i]);
         cur_ = after;
@@ -458,7 +397,6 @@ private:
         return s;
     }
 
-    // p26: WhileStmt -> while Expr : Block
     Stmt whileStmt(const ParseNode& nd) {
         Stmt s;
         s.kind = Stmt::Kind::While;
@@ -473,7 +411,6 @@ private:
         return s;
     }
 
-    // p27: ForStmt -> for id in id ( ArgList ) : Block
     Stmt forStmt(const ParseNode& nd) {
         Stmt s;
         s.kind = Stmt::Kind::For;
@@ -501,7 +438,6 @@ private:
         if (s.args.size() == 3 && isZeroLiteral(*s.args[2])) {
             error(s.args[2]->line, s.args[2]->column, "range() step must not be zero");
         }
-        // The loop variable is an int assigned at every iteration.
         Symbol* sym = table().find(var.lexeme);
         if (!sym) {
             Symbol ns;
@@ -526,8 +462,6 @@ private:
         cur_.assigned.insert(var.lexeme);
         breaks_.emplace_back();
         s.bodies.push_back(block(nd.child(8)));
-        // A range with literal bounds that is not empty runs at least once, so the
-        // loop variable certainly has a value afterwards (as in Python).
         if (literalRangeRuns(s.args)) before.assigned.insert(var.lexeme);
         cur_ = loopExit(before, false);
         return s;
@@ -552,11 +486,9 @@ private:
         return step > 0 ? start < stop : step < 0 && start > stop;
     }
 
-    // After a loop: either the condition was false (state before the loop, since
-    // the body may not run at all) or a 'break' happened.
     Flow loopExit(const Flow& before, bool forever) {
         Flow after;
-        after.unreachable = true;  // neutral element of meet()
+        after.unreachable = true;
         if (!forever) after = before;
         for (const Flow& b : breaks_.back()) after = meet(after, b);
         breaks_.pop_back();
@@ -582,11 +514,8 @@ private:
         return out;
     }
 
-    // A condition may have any type: its Python truth value is used.
     ExprPtr condition(const ParseNode& nd) { return expr(nd); }
 
-    // A value that is stored, printed, passed or computed with must not be an
-    // and/or of non-bool operands.
     void requireValue(const Expr& e) {
         if (e.conditionOnly) {
             error(e.line, e.column,
@@ -608,8 +537,6 @@ private:
         return false;
     }
 
-    // -------------------------------------------------------------- expressions
-
     static ExprPtr node(Expr::Kind k, const Token& at) {
         auto e = std::make_unique<Expr>();
         e->kind = k;
@@ -618,7 +545,6 @@ private:
         return e;
     }
 
-    // p32: Expr -> AndExpr OrTail ; p33/p34 (left is inherited along the tail)
     ExprPtr expr(const ParseNode& nd) {
         ExprPtr left = andExpr(nd.child(0));
         const ParseNode* tail = &nd.child(1);
@@ -630,7 +556,6 @@ private:
         return left;
     }
 
-    // p35: AndExpr -> NotExpr AndTail ; p36/p37
     ExprPtr andExpr(const ParseNode& nd) {
         ExprPtr left = notExpr(nd.child(0));
         const ParseNode* tail = &nd.child(1);
@@ -656,7 +581,6 @@ private:
         return e;
     }
 
-    // p38: NotExpr -> not NotExpr | p39: NotExpr -> Comparison
     ExprPtr notExpr(const ParseNode& nd) {
         if (nd.production == P_Not_Not) {
             ExprPtr e = node(Expr::Kind::Not, nd.child(0).token);
@@ -667,7 +591,6 @@ private:
         return comparison(nd.child(0));
     }
 
-    // p40: Comparison -> Sum CompTail ; p41/p42
     ExprPtr comparison(const ParseNode& nd) {
         ExprPtr first = sum(nd.child(0));
         const ParseNode* tail = &nd.child(1);
@@ -699,7 +622,6 @@ private:
         return e;
     }
 
-    // p49: Sum -> Term SumTail ; p50-p52
     ExprPtr sum(const ParseNode& nd) {
         ExprPtr left = term(nd.child(0));
         const ParseNode* tail = &nd.child(1);
@@ -712,7 +634,6 @@ private:
         return left;
     }
 
-    // p53: Term -> Unary TermTail ; p54/p55
     ExprPtr term(const ParseNode& nd) {
         ExprPtr left = unary(nd.child(0));
         const ParseNode* tail = &nd.child(1);
@@ -725,7 +646,6 @@ private:
         return left;
     }
 
-    // Type of `l op r` for an arithmetic operator; reports an error when invalid.
     Type binaryType(const std::string& op, Type lt, Type rt, const Token& at, bool report) {
         if (lt == Type::Error || rt == Type::Error) return Type::Error;
         if (isNumeric(lt) && isNumeric(rt)) {
@@ -773,13 +693,12 @@ private:
         return e;
     }
 
-    // p60: Unary -> - Unary | p61: + Unary | p62: Primary
     ExprPtr unary(const ParseNode& nd) {
         if (nd.production == P_Unary_Primary) return primary(nd.child(0));
         const Token& op = nd.child(0).token;
         ExprPtr e = node(Expr::Kind::Unary, op);
         e->op = op.lexeme;
-        minusContext_ = op.lexeme == "-";  // allows the literal in -2147483648
+        minusContext_ = op.lexeme == "-";
         e->lhs = unary(nd.child(1));
         minusContext_ = false;
         requireValue(*e->lhs);
@@ -796,7 +715,6 @@ private:
         return e;
     }
 
-    // p63-p72
     ExprPtr primary(const ParseNode& nd) {
         const Token& t = nd.child(0).token;
         const bool negated = minusContext_;
@@ -836,7 +754,7 @@ private:
                 e->type = Type::Str;
                 return e;
             }
-            default: {  // True / False
+            default: {
                 ExprPtr e = node(Expr::Kind::BoolLit, t);
                 e->boolValue = nd.production == P_Primary_True;
                 e->type = Type::Bool;
@@ -845,7 +763,6 @@ private:
         }
     }
 
-    // Checks that `id` names a variable with a value here; returns false on error.
     bool useVariable(const Token& id, Symbol* sym) {
         if (!sym) {
             std::string msg = "variable '" + id.lexeme + "' is used before it is assigned";
@@ -879,7 +796,6 @@ private:
         return e;
     }
 
-    // Builtin calls: input([prompt]) int(x) float(x) str(x) abs(x) len(s) min(...) max(...)
     ExprPtr call(const Token& fn, const ParseNode& argNode) {
         ExprPtr e = node(Expr::Kind::Call, fn);
         e->name = fn.lexeme;
@@ -911,7 +827,7 @@ private:
         if (f == "input") {
             if (n > 1) return fail("input() takes at most 1 argument");
             e->type = Type::Str;
-            inputCalls_.push_back(e.get());  // checked by the statement that contains it
+            inputCalls_.push_back(e.get());
         } else if (f == "int" || f == "float" || f == "str") {
             if (n != 1) return fail(f + "() takes exactly 1 argument here");
             if (f != "str" && !isNumeric(argType(0)) && argType(0) != Type::Str)
@@ -923,7 +839,7 @@ private:
         } else if (f == "len") {
             if (n != 1 || argType(0) != Type::Str) return fail("len() takes exactly 1 str here");
             e->type = Type::Int;
-        } else {  // min / max
+        } else {
             if (n < 2) return fail(f + "() needs at least 2 arguments here");
             Type t = argType(0);
             for (size_t i = 1; i < n; ++i) {
@@ -940,7 +856,7 @@ private:
 
     std::string suggestion(const std::string& name) {
         std::string best;
-        int bestD = 3;  // suggest only close names (distance <= 2)
+        int bestD = 3;
         for (const Symbol& s : table().entries) {
             const int d = editDistance(name, s.name);
             if (d < bestD) {
@@ -961,12 +877,9 @@ private:
     }
 };
 
-}  // namespace
+}
 
 SemanticResult analyze(const ParseNode& root) {
-    // A variable that is later assigned a wider number (x = 0 ... x = x + 0.5) must be
-    // declared with that wider type, so the analysis is repeated with those types
-    // until nothing changes (at most a few passes, since types only get wider).
     std::map<std::string, Type> forced;
     for (int pass = 0;; ++pass) {
         Evaluator ev(forced);
@@ -983,4 +896,4 @@ SemanticResult analyze(const ParseNode& root) {
     }
 }
 
-}  // namespace minipy
+}

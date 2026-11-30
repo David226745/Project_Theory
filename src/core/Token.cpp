@@ -1,4 +1,3 @@
-// Token.cpp - names, reserved words and descriptions of MiniPy lexical units.
 #include "Token.h"
 
 #include <map>
@@ -9,8 +8,8 @@ namespace {
 
 struct KindInfo {
     TokenKind kind;
-    const char* name;      // token class shown in the token table
-    const char* terminal;  // grammar terminal symbol
+    const char* name;
+    const char* terminal;
 };
 
 const KindInfo kInfo[] = {
@@ -73,7 +72,7 @@ const KindInfo& info(TokenKind k) {
     return kInfo[0];
 }
 
-}  // namespace
+}
 
 const char* tokenKindName(TokenKind k) { return info(k).name; }
 const char* tokenKindTerminal(TokenKind k) { return info(k).terminal; }
@@ -113,4 +112,4 @@ std::string describeToken(const Token& t) {
     }
 }
 
-}  // namespace minipy
+}

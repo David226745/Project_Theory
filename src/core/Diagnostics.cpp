@@ -1,4 +1,3 @@
-// Diagnostics.cpp - formatting of compiler error reports.
 #include "Diagnostics.h"
 
 namespace minipy {
@@ -22,4 +21,4 @@ std::string formatDiagnostic(const Diagnostic& d) {
     return s;
 }
 
-}  // namespace minipy
+}

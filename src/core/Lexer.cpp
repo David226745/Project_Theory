@@ -1,5 +1,3 @@
-// Lexer.cpp - DFA-driven lexical analysis with the longest-match rule, followed
-// by an indentation step that produces INDENT/DEDENT tokens.
 #include "Lexer.h"
 
 #include <cfloat>
@@ -11,7 +9,6 @@ namespace minipy {
 
 namespace {
 
-// "'x'", "end of line", "end of input", "byte 0x01" - for error messages.
 std::string describeChar(const std::string& src, size_t i) {
     if (i >= src.size()) return "end of input";
     const unsigned char c = static_cast<unsigned char>(src[i]);
@@ -24,8 +21,6 @@ std::string describeChar(const std::string& src, size_t i) {
     return buf;
 }
 
-// Decodes the escapes of a string lexeme (including its quotes). The DFA has
-// already guaranteed that only \n \t \\ \" occur.
 std::string decodeString(const std::string& lexeme) {
     std::string out;
     for (size_t i = 1; i + 1 < lexeme.size(); ++i) {
@@ -35,7 +30,7 @@ std::string decodeString(const std::string& lexeme) {
             switch (e) {
                 case 'n': out += '\n'; break;
                 case 't': out += '\t'; break;
-                default: out += e; break;  // \\ and \"
+                default: out += e; break;
             }
         } else {
             out += c;
@@ -44,8 +39,6 @@ std::string decodeString(const std::string& lexeme) {
     return out;
 }
 
-// Width of a run of leading whitespace: a tab advances to the next multiple of
-// `tabSize` (8 is the rule Python uses), a space counts 1, '\r' counts 0.
 int indentWidth(const std::string& ws, int tabSize = 8) {
     int w = 0;
     for (char c : ws) {
@@ -65,7 +58,7 @@ Token layoutToken(TokenKind k, int line, int col, const char* lexeme) {
     return t;
 }
 
-}  // namespace
+}
 
 LexResult tokenize(const std::string& src, const Automaton& dfa) {
     LexResult result;
@@ -75,25 +68,18 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
         return result;
     };
 
-    size_t pos = 0;  // first pointer: start of the current lexeme
+    size_t pos = 0;
     int line = 1, col = 1;
     const size_t n = src.size();
 
-    // Indentation step. Block structure is not a regular language (it needs to
-    // count nesting, compare Chapter 2, p.77), so it is handled with a stack of
-    // indentation widths on top of the DFA's tokens.
     std::vector<int> indents = {0};
-    // Python also measures indentation with a tab counted as 1 column and rejects
-    // a program where the two measurements disagree (mixing tabs and spaces).
     std::vector<int> indents1 = {0};
-    bool lineStart = true;    // no significant token on the current line yet
-    int lineIndent = 0;       // width of the current line's leading whitespace
-    int lineIndent1 = 0;      // the same width with a tab counted as 1
-    int parenDepth = 0;       // newlines inside ( ) do not end a statement
+    bool lineStart = true;
+    int lineIndent = 0;
+    int lineIndent1 = 0;
+    int parenDepth = 0;
 
     while (pos < n) {
-        // Second pointer `i` scans ahead through the DFA, remembering the last
-        // position where the automaton was in an accepting state (longest match).
         int state = dfa.start;
         size_t i = pos;
         int lastAccept = -1;
@@ -110,7 +96,6 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
         }
 
         if (lastAccept < 0) {
-            // No prefix of the remaining input is accepted: lexical error.
             if (state == dfa.start) {
                 return fail(line, col, "invalid character " + describeChar(src, pos) +
                                            " (no transition from the start state of automaton #" +
@@ -122,8 +107,6 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
                                   : stuck.errorHint;
             msg += "; found " + describeChar(src, i);
             if (stuck.errorAtLexemeStart) return fail(line, col, msg);
-            // Report at the offending character. Tokens never span lines, so the
-            // column is the lexeme column plus the distance scanned.
             return fail(line, col + static_cast<int>(i - pos), msg);
         }
 
@@ -133,9 +116,8 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
         tok.line = line;
         tok.column = col;
 
-        // Attribute computation (Chapter 2, p.5): values for literals, reserved words.
         if (tok.kind == TokenKind::Identifier) {
-            tok.kind = keywordKind(tok.lexeme);  // reserved-word table
+            tok.kind = keywordKind(tok.lexeme);
         } else if (tok.kind == TokenKind::Integer) {
             if (tok.lexeme.size() > 1 && tok.lexeme[0] == '0') {
                 return fail(line, col, "integer literal " + tok.lexeme +
@@ -145,8 +127,6 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
             bool overflow = false;
             for (char d : tok.lexeme) {
                 v = v * 10 + static_cast<unsigned>(d - '0');
-                // 2147483648 is accepted here only so that -2147483648 (the smallest
-                // int) can be written; the semantic phase rejects it without a minus.
                 if (v > static_cast<unsigned long long>(kMaxIntLiteral) + 1) {
                     overflow = true;
                     break;
@@ -164,7 +144,7 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
                                            " has a leading zero (write it without leading zeros)");
             }
             std::string digits = tok.lexeme;
-            if (tok.kind == TokenKind::Float) digits.pop_back();  // drop the 'f'
+            if (tok.kind == TokenKind::Float) digits.pop_back();
             tok.realValue = std::strtod(digits.c_str(), nullptr);
             const double limit = tok.kind == TokenKind::Float ? static_cast<double>(FLT_MAX) : DBL_MAX;
             if (!(tok.realValue <= limit)) {
@@ -179,24 +159,19 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
             tok.strValue = decodeString(tok.lexeme);
         }
 
-        // ---- indentation step
         if (tok.kind == TokenKind::Whitespace) {
             if (lineStart) {
                 lineIndent = indentWidth(tok.lexeme);
                 lineIndent1 = indentWidth(tok.lexeme, 1);
             }
         } else if (tok.kind == TokenKind::Comment) {
-            // comments never affect layout
         } else if (tok.kind == TokenKind::Newline) {
-            // A NEWLINE ends a statement only outside parentheses and only on a
-            // line that had a significant token (blank/comment lines are ignored).
             if (parenDepth == 0 && !lineStart) result.tokens.push_back(tok);
             lineStart = true;
             lineIndent = 0;
             lineIndent1 = 0;
         } else {
             if (lineStart && parenDepth == 0) {
-                // Both measurements must agree on deeper / same / shallower.
                 auto inconsistent = [&]() {
                     return (lineIndent > indents.back()) != (lineIndent1 > indents1.back()) ||
                            (lineIndent == indents.back()) != (lineIndent1 == indents1.back());
@@ -225,7 +200,6 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
             result.tokens.push_back(tok);
         }
 
-        // Advance the position counters over the lexeme.
         for (size_t k = pos; k < lastEnd; ++k) {
             if (src[k] == '\n') {
                 ++line;
@@ -237,8 +211,6 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
         pos = lastEnd;
     }
 
-    // Every statement line ends with NEWLINE, even the last one; then every open
-    // block is closed with a DEDENT.
     if (!lineStart || (parenDepth > 0 && !result.tokens.empty() &&
                        result.tokens.back().kind != TokenKind::Newline)) {
         result.tokens.push_back(layoutToken(TokenKind::Newline, line, col, "\\n"));
@@ -252,4 +224,4 @@ LexResult tokenize(const std::string& src, const Automaton& dfa) {
     return result;
 }
 
-}  // namespace minipy
+}

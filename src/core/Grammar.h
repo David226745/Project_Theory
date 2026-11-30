@@ -1,15 +1,3 @@
-// Grammar.h - the context-free grammar of MiniPy and the derivation-tree node.
-//
-// Course link: Chapter 3, p.4 "Grammar: Formal Definition" - G = (VT, VN, P, S).
-// Chapter 3, p.12 - MiniPy's grammar is Type 2 (context-free): every left-hand
-// side is a single nonterminal. Chapter 4, p.19 and p.29 - precedence is encoded
-// with one nonterminal per level and left recursion is eliminated
-// (E -> T E', E' -> + T E' | eps, ...), which makes the grammar suitable for a
-// predictive recursive-descent parser (Chapter 4, p.11 "Predictive parser").
-//
-// The full list of numbered productions is in Grammar.cpp (grammarProductions)
-// and in docs/DESIGN.md. The constants below name each production number so the
-// parser and the semantic analyzer refer to the same rules.
 #pragma once
 
 #include <memory>
@@ -20,7 +8,6 @@
 
 namespace minipy {
 
-// Production numbers p1..p76.
 enum Prod : int {
     P_Program = 1,
     P_StmtList_More, P_StmtList_Eps,
@@ -52,34 +39,28 @@ enum Prod : int {
     P_Primary_Group, P_Primary_Id, P_Primary_Int, P_Primary_Double, P_Primary_Float,
     P_Primary_String, P_Primary_True, P_Primary_False,
     P_CallOpt_Call, P_CallOpt_Eps,
-    // p73-p76 (added later, so the numbers above stay the same): ";" between statements
     P_SimpleTail_Semi, P_SimpleTail_Eps, P_SemiRest_Stmt, P_SemiRest_Eps,
-    P_Count = P_SemiRest_Eps  // number of productions (76)
+    P_Count = P_SemiRest_Eps
 };
 
 struct Production {
-    int number;                    // p1..p76
-    std::string lhs;               // nonterminal
-    std::vector<std::string> rhs;  // empty vector = epsilon
+    int number;
+    std::string lhs;
+    std::vector<std::string> rhs;
 };
 
-// All productions, index i holds production number i+1.
 const std::vector<Production>& grammarProductions();
 
-// "p32: Expr -> AndExpr OrTail"
 std::string productionText(int number);
 
-// The whole grammar as text (VT, VN, S, numbered P) for documentation/GUI.
 std::string grammarText();
 
-// Derivation (parse) tree node. Mirrors Chapter 4, p.61 "Declaration of a node"
-// (label, production name, children) and Chapter 5, p.13 "Node declaration".
 struct ParseNode {
-    std::string label;      // nonterminal name, terminal symbol, or "ε"
-    int production = 0;     // production applied at an internal node (0 for leaves)
-    bool terminal = false;  // leaf holding a matched token
-    bool epsilon = false;   // leaf standing for the empty string
-    Token token;            // valid when terminal == true
+    std::string label;
+    int production = 0;
+    bool terminal = false;
+    bool epsilon = false;
+    Token token;
     std::vector<std::unique_ptr<ParseNode>> children;
 
     ParseNode* add(std::unique_ptr<ParseNode> child) {
@@ -89,11 +70,8 @@ struct ParseNode {
     const ParseNode& child(size_t i) const { return *children.at(i); }
 };
 
-// One-line description of a node: "Sum  [p49: Sum -> Term SumTail]",
-// "id 'price'  (line 3, col 9)" or "ε".
 std::string describeNode(const ParseNode& n);
 
-// Indented multi-line rendering of the whole tree.
 std::string treeToText(const ParseNode& root);
 
-}  // namespace minipy
+}

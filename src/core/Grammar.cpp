@@ -1,4 +1,3 @@
-// Grammar.cpp - production table and derivation-tree printing.
 #include "Grammar.h"
 
 #include <sstream>
@@ -6,7 +5,6 @@
 namespace minipy {
 
 const std::vector<Production>& grammarProductions() {
-    // The order must match enum Prod in Grammar.h (checked by the tests).
     static const std::vector<Production> P = {
         {P_Program, "Program", {"StmtList"}},
         {P_StmtList_More, "StmtList", {"Stmt", "StmtList"}},
@@ -139,7 +137,7 @@ void treeLines(const ParseNode& n, const std::string& indent, std::ostringstream
     o << indent << describeNode(n) << "\n";
     for (const auto& c : n.children) treeLines(*c, indent + "  ", o);
 }
-}  // namespace
+}
 
 std::string treeToText(const ParseNode& root) {
     std::ostringstream o;
@@ -147,4 +145,4 @@ std::string treeToText(const ParseNode& root) {
     return o.str();
 }
 
-}  // namespace minipy
+}

@@ -133,10 +133,11 @@ nonterminal is the same idea.
 ```
 VT = { id, int, double, float, string, print, if, elif, else, while, for, in, and, or, not,
        True, False, pass, break, continue, = += -= *= /= //= %=, + - * / // %,
-       == != < > <= >=, ( ) : ,, NEWLINE, INDENT, DEDENT }      ($ = end of input)
+       == != < > <= >=, ( ) : , ;, NEWLINE, INDENT, DEDENT }   ($ = end of input)
 VN = { Program, StmtList, Stmt, SimpleStmt, AssignOp, Block, IfStmt, ElsePart, WhileStmt,
        ForStmt, ArgList, ArgTail, Expr, OrTail, AndExpr, AndTail, NotExpr, Comparison,
-       CompTail, CompOp, Sum, SumTail, Term, TermTail, MulOp, Unary, Primary, CallOpt }
+       CompTail, CompOp, Sum, SumTail, Term, TermTail, MulOp, Unary, Primary, CallOpt,
+       SimpleTail, SemiRest }
 S  = Program
 P:
   p1:  Program    -> StmtList

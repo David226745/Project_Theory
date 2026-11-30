@@ -1,4 +1,3 @@
-// Automaton.cpp - DFA operations, the built-in MiniPy automata and the store.
 #include "Automaton.h"
 
 #include <sstream>
@@ -18,8 +17,6 @@ CharSet charRange(unsigned char lo, unsigned char hi) {
 }
 
 int Automaton::next(int state, unsigned char c) const {
-    // delta is stored as a list of labelled edges; because validate() guarantees
-    // determinism, at most one edge leaving `state` can contain `c`.
     for (const DfaTransition& t : transitions) {
         if (t.from == state && t.chars.test(c)) return t.to;
     }
@@ -45,8 +42,6 @@ bool Automaton::validate(std::string* why) const {
             return fail("transition refers to a missing state");
         if (t.chars.none()) return fail("transition with an empty label");
     }
-    // Determinism: for each state the character sets of its outgoing edges must
-    // be pairwise disjoint (one destination per (state, symbol) pair).
     for (int s = 0; s < n; ++s) {
         CharSet seen;
         for (const DfaTransition& t : transitions) {
@@ -162,13 +157,10 @@ Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     const int ws = addState("WS", true, TokenKind::Whitespace);
     int comment = -1;
     if (withComments) comment = addState("COMMENT", true, TokenKind::Comment);
-    // Decimal literals: digits . digits [f]   (Chapter 2, p.40 "fraction_opt")
     const int fracDot = addState("FRAC_DOT", false, TokenKind::None);
     a.states[fracDot].errorHint = "a decimal point must be followed by at least one digit";
     const int frac = addState("DOUBLE", true, TokenKind::Double);
     const int floatF = addState("FLOAT", true, TokenKind::Float);
-    // More operators and punctuation (states added after the original ones so the
-    // numbering q0..q17 above stays the same).
     const int slash = addState("SLASH", true, TokenKind::Slash);
     const int dslash = addState("DSLASH", true, TokenKind::DSlash);
     const int percent = addState("PERCENT", true, TokenKind::Percent);
@@ -188,8 +180,6 @@ Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     const int slashEq = addState("SLASH_EQ", true, TokenKind::SlashEq);
     const int dslashEq = addState("DSLASH_EQ", true, TokenKind::DSlashEq);
     const int percentEq = addState("PERCENT_EQ", true, TokenKind::PercentEq);
-    // Added for Python compatibility: ';' between statements, single-quoted strings,
-    // exponents (1.5e3) and a leading decimal point (.5).
     const int semi = addState("SEMI", true, TokenKind::Semicolon);
     int str1Body = -1, str1Esc = -1, str1End = -1;
     if (withStrings) {
@@ -211,18 +201,14 @@ Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     a.states[leadDot].errorHint = "a decimal point must be followed by a digit, for example .5";
     a.start = start;
 
-    // Identifiers: letter (letter | digit)*   (Chapter 2, p.40/p.42 "id")
     addEdge(start, ident, letters, "[A-Za-z_]");
     addEdge(ident, ident, letters | digits, "[A-Za-z0-9_]");
-    // Integers: digit+   (Chapter 2, p.42 "digits")
     addEdge(start, integer, digits, "[0-9]");
     addEdge(integer, integer, digits, "[0-9]");
-    // Doubles: digit+ . digit+      Floats: digit+ . digit+ f
     addEdge(integer, fracDot, charsOf("."), ".");
     addEdge(fracDot, frac, digits, "[0-9]");
     addEdge(frac, frac, digits, "[0-9]");
     addEdge(frac, floatF, charsOf("f"), "f");
-    // Exponents: (INT | DOUBLE) [eE] [+-]? digit+ [f]     Leading point: . digit+
     addEdge(integer, expMark, charsOf("eE"), "e E");
     addEdge(frac, expMark, charsOf("eE"), "e E");
     addEdge(expMark, expSign, charsOf("+-"), "+ -");
@@ -234,8 +220,6 @@ Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     addEdge(leadDot, frac, digits, "[0-9]");
     addEdge(start, semi, charsOf(";"), ";");
     if (withStrings) {
-        // Strings: " ( printable-except-quote-and-backslash | \ escape )* "
-        //      and ' ( printable-except-apostrophe-and-backslash | \ escape )* '
         CharSet body = charRange(0x20, 0x7E) | charsOf("\t") | charRange(0x80, 0xFF);
         CharSet body1 = body;
         body.reset('"');
@@ -263,8 +247,6 @@ Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     addEdge(start, lt, charsOf("<"), "<");
     addEdge(start, gt, charsOf(">"), ">");
     addEdge(start, bang, charsOf("!"), "!");
-    // Two-character operators: the second character is read from the first
-    // operator's accepting state; the longest match picks e.g. "<=" over "<".
     addEdge(assign, eqeq, charsOf("="), "=");
     addEdge(bang, ne, charsOf("="), "=");
     addEdge(lt, le, charsOf("="), "=");
@@ -291,8 +273,6 @@ Automaton makeAutomaton(AutomatonTemplate tmpl, int id) {
     }
     return a;
 }
-
-// ---------------------------------------------------------------- store
 
 AutomatonStore::Result AutomatonStore::insert(const Automaton& a, std::string* why) {
     if (a.id <= 0) {
@@ -321,7 +301,7 @@ AutomatonStore::Result AutomatonStore::remove(int id) {
     if (idx < 0) return Result::NotFound;
     for (int i = idx; i + 1 < count_; ++i) items_[i] = items_[i + 1];
     --count_;
-    items_[count_] = Automaton{};  // release the vacated slot's memory
+    items_[count_] = Automaton{};
     return Result::Ok;
 }
 
@@ -349,4 +329,4 @@ const char* storeResultText(AutomatonStore::Result r) {
     return "?";
 }
 
-}  // namespace minipy
+}
